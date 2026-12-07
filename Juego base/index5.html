@@ -1,0 +1,2458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campo de Tiro - FPS</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1014; font-family: system-ui, Segoe UI, Arial, sans-serif; color: #e8e8e8; user-select: none; -webkit-user-select: none; }
+  canvas#game { display: block; width: 100vw; height: 100vh; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(8,10,14,.84); cursor: pointer; text-align: center; padding: 24px; z-index: 20; }
+  #overlay h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: 2px; }
+  #overlay p { margin: 4px 0; color: #aab; }
+  #overlay .go { margin-top: 18px; padding: 12px 28px; border: 2px solid #f0b429; color: #f0b429; font-weight: 700; letter-spacing: 2px; border-radius: 4px; }
+  table.keys { margin-top: 16px; border-collapse: collapse; text-align: left; font-size: 15px; }
+  table.keys td { padding: 3px 12px; }
+  kbd { background: #222a33; border: 1px solid #44505e; border-bottom-width: 3px; border-radius: 4px; padding: 1px 7px; font-family: inherit; font-size: 13px; margin-right: 2px; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 6; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); transition: opacity .1s; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; -webkit-mask: linear-gradient(#000 0 8px, transparent 8px 14px, #000 14px); mask: linear-gradient(#000 0 8px, transparent 8px 14px, #000 14px); }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; -webkit-mask: linear-gradient(90deg, #000 0 8px, transparent 8px 14px, #000 14px); mask: linear-gradient(90deg, #000 0 8px, transparent 8px 14px, #000 14px); }
+  #stats { position: absolute; left: 18px; bottom: 18px; font-size: 14px; line-height: 1.6; text-shadow: 0 1px 3px #000; }
+  #stats b, #score b { color: #f0b429; }
+  #score { position: absolute; left: 18px; top: 16px; font-size: 14px; line-height: 1.6; text-shadow: 0 1px 3px #000; }
+  #leanbar { position: absolute; left: 50%; bottom: 22px; width: 160px; height: 6px; transform: translateX(-50%); background: rgba(255,255,255,.18); border-radius: 3px; }
+  #leandot { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #f0b429; left: 50%; }
+  #leanmid { position: absolute; left: 50%; top: -3px; width: 2px; height: 12px; background: rgba(255,255,255,.5); }
+  #weapon { position: absolute; right: 24px; bottom: 16px; text-align: right; text-shadow: 0 2px 4px #000; }
+  #wname { font-size: 13px; letter-spacing: 3px; color: #aab; }
+  #ammo { font-size: 44px; font-weight: 800; line-height: 1.05; }
+  #ammo small { font-size: 20px; font-weight: 600; opacity: .65; }
+  #mode { margin-top: 2px; color: #f0b429; font-weight: 700; letter-spacing: 3px; font-size: 15px; }
+  #mode span { color: #889; font-weight: 500; letter-spacing: 1px; font-size: 12px; }
+  #toast { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); padding: 8px 18px; background: rgba(10,12,16,.7); border: 1px solid rgba(240,180,41,.6); color: #f0b429; font-weight: 700; letter-spacing: 2px; border-radius: 4px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #zoomLabel { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); font-size: 14px; color: #f0b429; letter-spacing: 2px; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; }
+
+  /* Mira telescópica */
+  #scope { position: fixed; inset: 0; display: none; pointer-events: none; z-index: 5; --R: 420px; --D: 760px; }
+  #scopeMask { position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) calc(var(--R) - 110px), rgba(0,0,0,.28) calc(var(--R) - 60px), rgba(0,0,0,.8) calc(var(--R) - 30px), #000 calc(var(--R) - 22px)); }
+  #scopeSvg { position: absolute; left: 50%; top: 50%; width: var(--D); height: var(--D); transform: translate(-50%, -50%); }
+
+  #dot { position: fixed; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #3dff5c; box-shadow: 0 0 6px 2px rgba(61,255,92,.9), 0 0 18px 6px rgba(61,255,92,.35); display: none; pointer-events: none; z-index: 6; }
+  #prompt { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); padding: 8px 16px; background: rgba(10,12,16,.72); border: 1px solid rgba(255,255,255,.25); border-radius: 4px; font-size: 15px; letter-spacing: 1px; display: none; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+  #weapon { display: none; }
+  #notice { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); max-width: 80vw; padding: 8px 16px; background: rgba(120,70,0,.92); color: #fff; border-radius: 6px; font-size: 13px; display: none; z-index: 30; text-align: center; }
+  #errbox { position: fixed; left: 10px; right: 10px; bottom: 10px; max-height: 40vh; overflow: auto; padding: 10px 14px; background: rgba(140,20,20,.95); color: #fff; font: 12px/1.4 monospace; white-space: pre-wrap; display: none; z-index: 40; user-select: text; -webkit-user-select: text; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="scope">
+  <div id="scopeMask"></div>
+  <svg id="scopeSvg" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="score">Puntaje: <b id="hScore">0</b> &nbsp;·&nbsp; Disparos: <b id="hShots">0</b> &nbsp;·&nbsp; Último blanco: <b id="hLast">—</b></div>
+  <div id="stats">
+    Velocidad: <b id="hSpeed">0.0</b> m/s<br>
+    Estado: <b id="hState">Parado</b>
+  </div>
+  <div id="leanbar"><div id="leanmid"></div><div id="leandot"></div></div>
+  <div id="weapon">
+    <div id="wname">—</div>
+    <div id="ammo"><span id="hMag">20</span> <small>/ <span id="hRes">120</span></small></div>
+    <div id="mode"><span id="hMode">SEMI</span> <span>[B]</span></div>
+  </div>
+  <div id="zoomLabel">8x</div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+</div>
+<div id="dot"></div>
+
+<div id="notice"></div>
+<div id="errbox"></div>
+
+<div id="overlay">
+  <h1 id="ovTitle">CAMPO DE TIRO</h1>
+  <p id="ovSub">Mapa 01 &middot; Sala de práctica</p>
+  <table class="keys">
+    <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Moverse</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Sprint (solo hacia adelante)</td></tr>
+    <tr><td><kbd>Q</kbd> / <kbd>E</kbd></td><td>Inclinarse izquierda / derecha</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Agacharse (mantener)</td></tr>
+    <tr><td><kbd>Espacio</kbd></td><td>Saltar</td></tr>
+    <tr><td><kbd>Clic izq.</kbd></td><td>Disparar</td></tr>
+    <tr><td><kbd>Clic der.</kbd></td><td>Apuntar (mantener): telescópica 4-16x o punto verde</td></tr>
+    <tr><td><kbd>Rueda</kbd></td><td>Cambiar zoom (solo mira telescópica)</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Tomar / dejar armas en la mesa (mírala de cerca)</td></tr>
+    <tr><td><kbd>B</kbd></td><td>Cambiar modo de disparo (el Mutant solo dispara ráfagas de 5)</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Recargar</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Limpiar impactos y puntaje</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Pausa</td></tr>
+  </table>
+  <div class="go" id="ovGo">CLIC PARA JUGAR</div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   ARRANQUE SEGURO (menú, errores, estado). Esto va PRIMERO para
+   que el menú funcione aunque algo más abajo falle.
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const canvas = $('game');
+const S = { started: false, paused: false, locked: false, fallback: false };
+const keys = {};
+const mouse = { left: false, right: false };
+const input = { firePressed: false, pressDeadline: 0, lookDX: 0, lookDY: 0, wheel: 0, toggleMode: false, reload: false, clear: false, use: false };
+
+function showError(msg) {
+  const b = $('errbox');
+  b.style.display = 'block';
+  b.textContent += msg + '\n';
+}
+window.addEventListener('error', e => showError('Error: ' + e.message + ' (línea ' + (e.lineno || '?') + ')'));
+window.addEventListener('unhandledrejection', e => showError('Promesa rechazada: ' + (e.reason && e.reason.message || e.reason)));
+
+function playing() { return S.started && !S.paused; }
+
+function notice(text, ms) {
+  const n = $('notice');
+  n.textContent = text;
+  n.style.display = 'block';
+  clearTimeout(notice.t);
+  notice.t = setTimeout(() => { n.style.display = 'none'; }, ms || 6000);
+}
+
+function enterFallback() {
+  if (S.locked || S.fallback) return;
+  S.fallback = true;
+  notice('Este visor no permite capturar el ratón. Modo alternativo activado (el ratón gira la cámara sin bloquearse). Para la mejor experiencia abre index.html directamente en Chrome, Edge o Firefox.', 9000);
+}
+
+function startGame() {
+  S.started = true;
+  S.paused = false;
+  $('overlay').style.display = 'none';
+  $('hud').style.display = 'block';
+  try { if (window.Snd) Snd.init(); } catch (e) { showError('Audio: ' + e.message); }
+  try {
+    const r = canvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => enterFallback());
+  } catch (e) { enterFallback(); }
+  setTimeout(() => { if (S.started && !S.paused && !S.locked) enterFallback(); }, 500);
+}
+
+function pauseGame() {
+  S.paused = true;
+  for (const k in keys) keys[k] = false;
+  mouse.left = mouse.right = false;
+  $('overlay').style.display = 'flex';
+  $('hud').style.display = 'none';
+  $('ovTitle').textContent = 'PAUSA';
+  $('ovSub').textContent = 'Mapa 01 · Sala de práctica';
+  $('ovGo').textContent = 'CLIC PARA CONTINUAR';
+  if (window.onPause) window.onPause();
+}
+
+$('overlay').addEventListener('click', startGame);
+
+document.addEventListener('pointerlockchange', () => {
+  S.locked = document.pointerLockElement === canvas;
+  if (S.locked) { S.fallback = false; $('notice').style.display = 'none'; }
+  else if (S.started && !S.fallback && !S.paused) pauseGame();
+});
+document.addEventListener('pointerlockerror', enterFallback);
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && S.fallback && playing()) { pauseGame(); return; }
+  if (!playing()) return;
+  if (!e.repeat) {
+    if (e.code === 'KeyB') input.toggleMode = true;
+    if (e.code === 'KeyR') input.reload = true;
+    if (e.code === 'KeyL') input.clear = true;
+    if (e.code === 'KeyF') input.use = true;
+  }
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('mousedown', e => {
+  if (!playing()) return;
+  if (e.button === 0) { mouse.left = true; input.firePressed = true; input.pressDeadline = performance.now() + 140; }
+  if (e.button === 2) mouse.right = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouse.left = false;
+  if (e.button === 2) mouse.right = false;
+});
+window.addEventListener('mousemove', e => {
+  if (!playing()) return;
+  if (S.locked || S.fallback) { input.lookDX += e.movementX || 0; input.lookDY += e.movementY || 0; }
+});
+window.addEventListener('wheel', e => { if (playing()) input.wheel += Math.sign(e.deltaY); }, { passive: true });
+
+if (typeof THREE === 'undefined') { /* se define abajo; este bloque solo evita avisos */ }
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+if (typeof THREE === 'undefined') {
+  showError('No se pudo cargar Three.js. Revisa tu conexión a internet y recarga la página.');
+  throw new Error('Three.js no cargó');
+}
+
+/* ============================================================
+   CONFIGURACIÓN
+   ============================================================ */
+const CFG = {
+  room: { minX: -7, maxX: 7, minZ: -20, maxZ: 16, h: 4.5 },
+  radius: 0.3,
+  eyeStand: 1.7,
+  eyeCrouch: 1.1,
+  walk: 3.6,
+  sprint: 6.5,
+  crouch: 1.8,
+  backMul: 0.7,
+  jump: 4.8,
+  gravity: 14,
+  leanMax: 0.5,
+  leanRoll: 0.21,
+  sens: 0.0022,
+  fovBase: 75,
+  fovSprint: 84
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const approach = (a, b, s) => (a < b ? Math.min(a + s, b) : Math.max(a - s, b));
+
+/* ============================================================
+   RENDERER, ESCENAS, CÁMARAS
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.autoClear = false;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1014);
+scene.fog = new THREE.Fog(0x0e1014, 28, 60);
+
+const camera = new THREE.PerspectiveCamera(CFG.fovBase, 1, 0.05, 100);
+camera.rotation.order = 'YXZ';
+
+// Escena aparte para el arma (se dibuja encima, sin atravesar paredes)
+const viewScene = new THREE.Scene();
+const viewCam = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = viewCam.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  viewCam.updateProjectionMatrix();
+  layoutScope();
+}
+window.addEventListener('resize', resize);
+
+/* ============================================================
+   TEXTURAS PROCEDURALES
+   ============================================================ */
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+function mkTex(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = Math.min(8, MAX_ANISO);
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+
+function noiseTex(size, base, variance, extra) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, size, size);
+  const img = g.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * variance;
+    d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  if (extra) extra(g, size);
+  return mkTex(c);
+}
+
+function textTex(text, w, h, bg, fg, font) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = fg; g.font = font;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 3);
+  return mkTex(c);
+}
+
+const TEX = {
+  floor: noiseTex(256, '#4a4d52', 30, (g, s) => {
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3; g.strokeRect(0, 0, s, s);
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = 'rgba(0,0,0,' + (0.04 + Math.random() * 0.06) + ')';
+      g.beginPath();
+      g.ellipse(Math.random() * s, Math.random() * s, 10 + Math.random() * 35, 6 + Math.random() * 20, Math.random() * 3, 0, 7);
+      g.fill();
+    }
+  }),
+  wall: noiseTex(256, '#8d8f8a', 26, (g, s) => {
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2;
+    const rows = 4, rh = s / rows;
+    for (let r = 0; r <= rows; r++) { g.beginPath(); g.moveTo(0, r * rh); g.lineTo(s, r * rh); g.stroke(); }
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (s / 4);
+      for (let x = off; x <= s; x += s / 2) { g.beginPath(); g.moveTo(x, r * rh); g.lineTo(x, (r + 1) * rh); g.stroke(); }
+    }
+  }),
+  ceiling: noiseTex(128, '#6b6e72', 18, (g, s) => {
+    g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s);
+  }),
+  wood: noiseTex(128, '#7b5330', 22, (g, s) => {
+    for (let i = 0; i < 40; i++) {
+      g.strokeStyle = 'rgba(40,20,5,' + (0.1 + Math.random() * 0.2) + ')';
+      g.lineWidth = 1 + Math.random() * 1.5;
+      const y = Math.random() * s;
+      g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(s * .3, y + (Math.random() - .5) * 8, s * .6, y + (Math.random() - .5) * 8, s, y); g.stroke();
+    }
+  }),
+  panel: noiseTex(128, '#3d4650', 20, (g, s) => {
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; g.strokeRect(4, 4, s - 8, s - 8);
+  }),
+  rubber: noiseTex(128, '#1d1d1f', 26),
+  metal: noiseTex(64, '#555c64', 24),
+  target: (() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 384;
+    const g = c.getContext('2d');
+    g.fillStyle = '#e8e2d0'; g.fillRect(0, 0, 256, 384);
+    const radii = [112, 92, 72, 52, 32, 13];
+    const cols = ['#1a1a1a', '#e8e2d0', '#1a1a1a', '#e8e2d0', '#1a1a1a', '#c0392b'];
+    radii.forEach((r, i) => { g.fillStyle = cols[i]; g.beginPath(); g.arc(128, 190, r, 0, 7); g.fill(); });
+    g.strokeStyle = '#555'; g.lineWidth = 3; g.strokeRect(2, 2, 252, 380);
+    return mkTex(c);
+  })()
+};
+
+function mat(tex, rx, ry, opts) {
+  const t = tex.clone();
+  t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx || 1, ry || 1);
+  return new THREE.MeshStandardMaterial(Object.assign({ map: t, roughness: 0.92, metalness: 0.02 }, opts || {}));
+}
+
+/* ============================================================
+   MAPA: SALA DE PRÁCTICA DE TIRO
+   ============================================================ */
+const colliders = [];   // cajas sólidas {minX,maxX,minZ,maxZ,top}
+const hittable = [];    // mallas que los disparos pueden golpear
+const structures = [];  // volúmenes "bajo techo" (afectan al sonido)
+const R = CFG.room;
+const RW = R.maxX - R.minX;
+const RL = R.maxZ - R.minZ;
+const RCZ = (R.maxZ + R.minZ) / 2;
+
+// ¿Está el punto dentro de una estructura (edificio, sala, túnel...)?
+// Cualquier mapa futuro solo debe añadir sus volúmenes a `structures`.
+function isInsideStructure(x, z, y) {
+  for (const s of structures) {
+    if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && y < s.maxY) return true;
+  }
+  return false;
+}
+
+function addBox(x, y, z, w, h, d, material, solid) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z);
+  scene.add(m);
+  hittable.push(m);
+  if (solid) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: y + h / 2 });
+  return m;
+}
+
+function addPlane(w, h, material, x, y, z, rx, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  m.position.set(x, y, z);
+  m.rotation.set(rx || 0, ry || 0, 0);
+  scene.add(m);
+  hittable.push(m);
+  return m;
+}
+
+let flashLight = null;
+
+function buildRoom() {
+  structures.push({ minX: R.minX, maxX: R.maxX, minZ: R.minZ, maxZ: R.maxZ, maxY: R.h });
+
+  addPlane(RW, RL, mat(TEX.floor, RW / 2, RL / 2), 0, 0, RCZ, -Math.PI / 2, 0);
+  addPlane(RW, RL, mat(TEX.ceiling, RW / 2, RL / 2), 0, R.h, RCZ, Math.PI / 2, 0);
+
+  const wm = (len) => mat(TEX.wall, len / 3, R.h / 3);
+  addPlane(RW, R.h, wm(RW), 0, R.h / 2, R.minZ, 0, 0);
+  addPlane(RW, R.h, wm(RW), 0, R.h / 2, R.maxZ, 0, Math.PI);
+  addPlane(RL, R.h, wm(RL), R.minX, R.h / 2, RCZ, 0, Math.PI / 2);
+  addPlane(RL, R.h, wm(RL), R.maxX, R.h / 2, RCZ, 0, -Math.PI / 2);
+
+  const base = mat(TEX.panel, 6, 1);
+  addPlane(RW, 0.35, base, 0, 0.175, R.minZ + 0.01, 0, 0);
+  addPlane(RW, 0.35, base, 0, 0.175, R.maxZ - 0.01, 0, Math.PI);
+  addPlane(RL, 0.35, base, R.minX + 0.01, 0.175, RCZ, 0, Math.PI / 2);
+  addPlane(RL, 0.35, base, R.maxX - 0.01, 0.175, RCZ, 0, -Math.PI / 2);
+
+  const beam = mat(TEX.metal, 4, 1);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xf3f7ff });
+  [12, 4, -4, -12, -18].forEach(z => {
+    addBox(0, R.h - 0.15, z, RW, 0.3, 0.4, beam, false);
+    [-3.5, 3.5].forEach(x => addBox(x, R.h - 0.35, z, 2.2, 0.08, 0.35, lamp, false));
+  });
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  scene.add(new THREE.HemisphereLight(0xb7c8dc, 0x2a2a2a, 0.35));
+  [11, 3, -5, -13].forEach(z => {
+    const l = new THREE.PointLight(0xfff3dd, 0.85, 22, 1);
+    l.position.set(0, R.h - 0.7, z);
+    scene.add(l);
+  });
+  // Luz del fogonazo (siempre existe, intensidad 0 hasta que se dispara)
+  flashLight = new THREE.PointLight(0xffc27a, 0, 14, 1);
+  scene.add(flashLight);
+
+  addBox(0, 1.7, R.minZ + 0.3, RW - 0.2, 3.4, 0.5, mat(TEX.rubber, 6, 2), true);
+  addPlane(RW - 1, 0.6, new THREE.MeshBasicMaterial({ map: textTex('CAMPO DE PRÁCTICA', 1024, 128, '#15181c', '#f0b429', 'bold 72px Arial') }),
+    0, 3.65, R.minZ + 0.56, 0, 0);
+
+  addPlane(3.6, 0.9, new THREE.MeshBasicMaterial({ map: textTex('SEGURIDAD PRIMERO', 512, 128, '#b3261e', '#ffffff', 'bold 54px Arial') }),
+    0, 2.9, R.maxZ - 0.02, 0, Math.PI);
+
+  const laneX = [-5.6, -2.8, 0, 2.8, 5.6];
+  const divX = [-4.2, -1.4, 1.4, 4.2];
+  const panelMat = mat(TEX.panel, 2, 1);
+  divX.forEach(x => addBox(x, 1.1, 6.5, 0.1, 2.2, 4, panelMat, true));
+  const woodMat = mat(TEX.wood, 1.5, 0.6);
+  laneX.forEach((x, i) => {
+    addBox(x, 0.475, 4.8, 1.6, 0.95, 0.6, woodMat, true);
+    addBox(x, 0.97, 4.8, 1.66, 0.05, 0.66, mat(TEX.panel, 1, 1), false);
+    addPlane(0.7, 0.7, new THREE.MeshBasicMaterial({ map: textTex(String(i + 1), 128, 128, '#15181c', '#f0b429', 'bold 90px Arial') }),
+      x, 3.2, 4.0, 0, 0);
+  });
+
+  const yellow = new THREE.MeshBasicMaterial({ color: 0xf0b429 });
+  const white = new THREE.MeshBasicMaterial({ color: 0xd8d8d8 });
+  addPlane(RW, 0.12, yellow, 0, 0.012, 3.6, -Math.PI / 2, 0);
+  divX.forEach(x => addPlane(0.06, 22, white, x, 0.011, -7.2, -Math.PI / 2, 0));
+
+  function makeTarget(x, z, s) {
+    const paper = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.6 * s, 0.9 * s),
+      new THREE.MeshStandardMaterial({ map: TEX.target, roughness: 1 })
+    );
+    paper.position.set(x, 1.35, z);
+    paper.userData.target = true;
+    scene.add(paper);
+    hittable.push(paper);
+    addBox(x, 0.55, z - 0.03, 0.05, 1.1, 0.05, mat(TEX.metal, 1, 1), true);
+    addBox(x, 0.03, z - 0.03, 0.5, 0.06, 0.4, mat(TEX.metal, 1, 1), false);
+  }
+  laneX.forEach(x => makeTarget(x, -14, 1));
+  [-2.8, 2.8].forEach(x => makeTarget(x, -6, 0.9));
+  [-5.6, 0, 5.6].forEach(x => makeTarget(x, -9.5, 0.8));
+}
+
+/* ============================================================
+   COLISIONES
+   ============================================================ */
+function circleHitsBox(cx, cz, r, b) {
+  const nx = Math.max(b.minX, Math.min(cx, b.maxX));
+  const nz = Math.max(b.minZ, Math.min(cz, b.maxZ));
+  const dx = cx - nx, dz = cz - nz;
+  return dx * dx + dz * dz < r * r;
+}
+
+function pushOut(p) {
+  p.x = Math.max(R.minX + CFG.radius, Math.min(R.maxX - CFG.radius, p.x));
+  p.z = Math.max(R.minZ + CFG.radius, Math.min(R.maxZ - CFG.radius, p.z));
+  for (const b of colliders) {
+    const nx = Math.max(b.minX, Math.min(p.x, b.maxX));
+    const nz = Math.max(b.minZ, Math.min(p.z, b.maxZ));
+    const dx = p.x - nx, dz = p.z - nz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < CFG.radius * CFG.radius) {
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2), k = (CFG.radius - d) / d;
+        p.x += dx * k; p.z += dz * k;
+      } else {
+        const l = p.x - b.minX, r = b.maxX - p.x, t = p.z - b.minZ, bt = b.maxZ - p.z;
+        const m = Math.min(l, r, t, bt);
+        if (m === l) p.x = b.minX - CFG.radius;
+        else if (m === r) p.x = b.maxX + CFG.radius;
+        else if (m === t) p.z = b.minZ - CFG.radius;
+        else p.z = b.maxZ + CFG.radius;
+      }
+    }
+  }
+}
+
+function eyeBlocked(ex, ez, eyeY) {
+  const m = 0.2;
+  if (ex < R.minX + m || ex > R.maxX - m || ez < R.minZ + m || ez > R.maxZ - m) return true;
+  for (const b of colliders) {
+    if (b.top > eyeY - 0.15 && circleHitsBox(ex, ez, m, b)) return true;
+  }
+  return false;
+}
+
+/* ============================================================
+   AUDIO (Web Audio, todo sintetizado)
+   - Los disparos suenan FUERTES y con reverberación larga cuando el
+     jugador está dentro de una estructura (isInsideStructure).
+   - Fuera: más seco, con un eco lejano corto.
+   - Cada arma define su perfil de sonido en WEAPONS[x].sound.
+   ============================================================ */
+const Snd = {
+  ctx: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const c = this.ctx = new AC();
+    this.master = c.createGain(); this.master.gain.value = 0.9;
+    this.comp = c.createDynamicsCompressor();
+    this.comp.threshold.value = -12; this.comp.knee.value = 18; this.comp.ratio.value = 10;
+    this.comp.attack.value = 0.002; this.comp.release.value = 0.18;
+    this.master.connect(this.comp); this.comp.connect(c.destination);
+
+    this.bus = c.createGain(); this.bus.connect(this.master);
+    this.send = c.createGain(); this.bus.connect(this.send);
+    this.convIn = c.createConvolver(); this.convIn.buffer = this.makeIR(1.9, 3.0, true);
+    this.convOut = c.createConvolver(); this.convOut.buffer = this.makeIR(0.9, 5.0, false);
+    this.wetIn = c.createGain(); this.wetOut = c.createGain();
+    this.wetIn.gain.value = 0; this.wetOut.gain.value = 0;
+    this.send.connect(this.convIn); this.convIn.connect(this.wetIn); this.wetIn.connect(this.master);
+    this.send.connect(this.convOut); this.convOut.connect(this.wetOut); this.wetOut.connect(this.master);
+
+    const len = Math.floor(c.sampleRate * 1.5);
+    this.noise = c.createBuffer(1, len, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    if (c.state === 'suspended') c.resume();
+  },
+  makeIR(sec, decay, indoor) {
+    const c = this.ctx, len = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len, k = 0.55 + 0.42 * t;
+        lp = lp * k + (Math.random() * 2 - 1) * (1 - k);
+        d[i] = lp * Math.pow(1 - t, decay);
+      }
+      const taps = indoor ? [0.011, 0.019, 0.027, 0.041, 0.058] : [0.09, 0.21];
+      taps.forEach((tt, j) => {
+        const idx = Math.floor((tt + ch * 0.0023) * c.sampleRate);
+        if (idx < len) d[idx] += (indoor ? 0.35 : 0.12) * (1 - j * 0.12) * (Math.random() < 0.5 ? -1 : 1);
+      });
+    }
+    return b;
+  },
+  _noise(t, freq, type, gain, dur, q) {
+    const c = this.ctx;
+    const src = c.createBufferSource(); src.buffer = this.noise;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q) f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.bus);
+    src.start(t, Math.random() * 0.9); src.stop(t + dur + 0.05);
+  },
+  shot(prof) {
+    const c = this.ctx; if (!c) return;
+    const indoor = isInsideStructure(player.x, player.z, player.y + player.eye);
+    const t = c.currentTime + 0.002;
+    // Dentro de una estructura: más volumen directo y mucha reverberación
+    this.bus.gain.setTargetAtTime(indoor ? 1.35 : 0.85, t, 0.01);
+    this.wetIn.gain.setTargetAtTime(indoor ? 1.25 : 0, t, 0.02);
+    this.wetOut.gain.setTargetAtTime(indoor ? 0 : 0.35, t, 0.02);
+    const sup = !!prof.suppressed, P = prof.power || 1, tn = prof.tone || 1;
+    this._noise(t, (sup ? 1500 : 5200) * tn, 'lowpass', (sup ? 0.6 : 1.0) * P, sup ? 0.2 : (prof.heavy ? 0.42 : 0.26), 0.7);   // explosión
+    if (!prof.subsonic) this._noise(t, 2200, 'highpass', 0.9 * P, 0.04);                                              // chasquido supersónico
+    this._noise(t, 800, 'bandpass', 0.8 * P, 0.12, 1.0);                                          // cuerpo
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(170 * tn, t); o.frequency.exponentialRampToValueAtTime(42 * tn, t + 0.16 / tn);
+    const g = c.createGain();
+    g.gain.setValueAtTime(1.1 * P * (sup ? 0.8 : 1), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + 0.36);
+    this._noise(t + 0.045, 1800, 'bandpass', 0.22, 0.05, 2);                                       // mecanismo
+    if (prof.clatter) this._noise(t + 0.026, 2600, 'bandpass', 0.35, 0.035, 2);                   // golpeteo del cerrojo abierto
+  },
+  click(kind) {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime + 0.001;
+    const cfg = {
+      mode: [2600, 0.06, 0.5], dry: [900, 0.07, 0.6], magout: [1400, 0.09, 0.7],
+      magin: [700, 0.12, 0.9], bolt: [1100, 0.10, 0.8], tink: [4200, 0.05, 0.25]
+    }[kind] || [1500, 0.05, 0.4];
+    this.bus.gain.setTargetAtTime(0.9, t, 0.01);
+    this.wetIn.gain.setTargetAtTime(0.25, t, 0.02);
+    this.wetOut.gain.setTargetAtTime(0, t, 0.02);
+    this._noise(t, cfg[0], 'bandpass', cfg[2], cfg[1], 3);
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = cfg[0] * 0.5;
+    const g = c.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.04);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + 0.05);
+  }
+};
+window.Snd = Snd;
+
+/* ============================================================
+   JUGADOR
+   ============================================================ */
+const player = {
+  x: 0, y: 0, z: 12,
+  vx: 0, vz: 0, vy: 0,
+  yaw: 0, pitch: 0,
+  eye: CFG.eyeStand,
+  lean: 0,
+  onGround: true,
+  bobT: 0, bobAmp: 0,
+  sprinting: false, crouching: false,
+  sprintF: 0, fovBase: CFG.fovBase
+};
+
+/* ============================================================
+   KIT DE MODELADO: convierte coordenadas de una imagen de referencia (px)
+   a metros. Lo usan todas las armas.
+   ============================================================ */
+function makeKit(X0, Y0, U) {
+  const G = new THREE.Group();
+  const K = { G: G, cur: G };
+  const wz = x => -(x - X0) * U;
+  const wy = y => (Y0 - y) * U;
+  const M = (c, r, m, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m }, o || {}));
+  const put = m => { K.cur.add(m); return m; };
+  function box(x0, x1, y0, y1, w, m, side) {
+    const me = new THREE.Mesh(new THREE.BoxGeometry(w, (y1 - y0) * U, (x1 - x0) * U), m);
+    me.position.set(side || 0, (wy(y0) + wy(y1)) / 2, (wz(x0) + wz(x1)) / 2);
+    return put(me);
+  }
+  function cylZ(x0, x1, yc, r0, r1, m, seg, side) {   // r0 = radio trasero, r1 = radio delantero
+    const g = new THREE.CylinderGeometry(r0 * U, r1 * U, (x1 - x0) * U, seg || 24);
+    g.rotateX(Math.PI / 2);
+    const me = new THREE.Mesh(g, m);
+    me.position.set(side || 0, wy(yc), (wz(x0) + wz(x1)) / 2);
+    return put(me);
+  }
+  function cylX(x, yc, len, r, side, m, seg) {
+    const g = new THREE.CylinderGeometry(r * U, r * U, len, seg || 16);
+    g.rotateZ(Math.PI / 2);
+    const me = new THREE.Mesh(g, m);
+    me.position.set(side, wy(yc), wz(x));
+    return put(me);
+  }
+  function cylY(x, yc, h, r, m, seg, side) {
+    const me = new THREE.Mesh(new THREE.CylinderGeometry(r * U, r * U, h * U, seg || 20), m);
+    me.position.set(side || 0, wy(yc), wz(x));
+    return put(me);
+  }
+  function rod(ax, ay, bx, by, r, m, side) {
+    const a = new THREE.Vector3(side || 0, wy(ay), wz(ax)), b = new THREE.Vector3(side || 0, wy(by), wz(bx));
+    const me = new THREE.Mesh(new THREE.CylinderGeometry(r * U, r * U, a.distanceTo(b), 10), m);
+    me.position.copy(a).add(b).multiplyScalar(0.5);
+    me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    return put(me);
+  }
+  function poly(pts, depth, m, side, holes, bev) {
+    const sh = new THREE.Shape();
+    pts.forEach((p, i) => { const sx = (p[0] - X0) * U, sy = (Y0 - p[1]) * U; if (i) sh.lineTo(sx, sy); else sh.moveTo(sx, sy); });
+    (holes || []).forEach(h => {
+      const pa = new THREE.Path();
+      h.forEach((p, i) => { const sx = (p[0] - X0) * U, sy = (Y0 - p[1]) * U; if (i) pa.lineTo(sx, sy); else pa.moveTo(sx, sy); });
+      sh.holes.push(pa);
+    });
+    const b = bev === undefined ? 0.0012 : bev;
+    const g = new THREE.ExtrudeGeometry(sh, { depth: depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 1, curveSegments: 10 });
+    g.rotateY(Math.PI / 2);
+    g.translate((side || 0) - depth / 2, 0, 0);
+    return put(new THREE.Mesh(g, m));
+  }
+  const both = fn => [-1, 1].forEach(fn);
+  return Object.assign(K, { wz: wz, wy: wy, M: M, put: put, box: box, cylZ: cylZ, cylX: cylX, cylY: cylY, rod: rod, poly: poly, both: both });
+}
+
+/* ============================================================
+   ARMA: EBR Mk14 (modelo 3D a partir de la imagen de referencia)
+   Las coordenadas están en píxeles de la imagen (x derecha = hacia
+   adelante, y abajo) y se convierten a metros con U.
+   Origen del modelo: eje del cañón, a la altura del receptor.
+   Convención: el cañón apunta hacia -Z.
+   ============================================================ */
+function buildEBR() {
+  const X0 = 300, Y0 = 94, U = 0.00135;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, cylY = K.cylY, rod = K.rod, poly = K.poly, both = K.both;
+  const tan = M(0xa58c63, 0.62, 0.12);
+  const tanD = M(0x86714d, 0.7, 0.1);
+  const blk = M(0x17181b, 0.55, 0.45);
+  const steel = M(0xa4a9ae, 0.35, 0.9);
+  const gmet = M(0x3b4046, 0.45, 0.7);
+  const magM = M(0x4b4e52, 0.55, 0.55);
+  const rub = M(0x0e0e10, 0.95, 0.0);
+  const slot = M(0x08080a, 0.9, 0.0);
+  const lens = M(0x0b2233, 0.06, 0.9);
+
+  /* ---------- Silenciador y boca del cañón ---------- */
+  cylZ(752, 888, 94.5, 16.5, 16.5, blk, 36);
+  cylZ(884, 891, 94.5, 17.2, 17.2, gmet, 36);
+  cylZ(891, 892, 94.5, 7, 7, slot, 20);
+  [770, 800, 830, 860].forEach(x => cylZ(x, x + 4, 94.5, 17.4, 17.4, gmet, 36));
+  cylZ(716, 752, 94.5, 9, 9, gmet, 20);
+  cylZ(730, 742, 94.5, 11.5, 11.5, blk, 20);
+
+  /* ---------- Bloque de gas y mira delantera ---------- */
+  box(690, 718, 84, 104, 0.03, gmet);
+  box(694, 712, 72, 86, 0.012, gmet);
+  box(703, 707, 62, 73, 0.004, steel);
+  cylX(704, 66, 0.012, 2.2, 0, steel, 10);
+
+  /* ---------- Guardamanos octogonal con riel y ranuras ---------- */
+  {
+    const g = new THREE.CylinderGeometry(20.5 * U, 20.5 * U, (715 - 438) * U, 8);
+    g.rotateY(Math.PI / 8); g.rotateX(Math.PI / 2);
+    const me = new THREE.Mesh(g, tan);
+    me.position.set(0, wy(99), (wz(438) + wz(715)) / 2);
+    put(me);
+  }
+  box(420, 722, 70, 80, 0.021, tan);                                  // riel superior
+  for (let x = 428; x < 716; x += 10) box(x, x + 4, 69.2, 71, 0.0222, slot);
+  box(555, 705, 118, 123, 0.02, tan);                                 // riel inferior
+  for (let x = 560; x < 700; x += 12) box(x, x + 5, 122.4, 123.6, 0.0205, slot);
+  both(s => {
+    const sx = s * 0.0258;
+    for (let i = 0; i < 8; i++) cylX(468 + i * 13, 96, 0.0025, 3.3, sx, slot, 12);
+    [585, 620, 655].forEach(x => box(x, x + 26, 101, 107, 0.0022, slot, sx));
+    for (let i = 0; i < 6; i++) box(600 + i * 17, 609 + i * 17, 112, 115, 0.0022, slot, sx);
+  });
+  cylZ(432, 442, 99, 22, 22, tanD, 8);                                // anillo del guardamanos
+
+  /* ---------- Receptor ---------- */
+  box(205, 442, 92, 136, 0.043, tan);
+  box(283, 430, 84, 92, 0.03, tan);                                   // tapa superior
+  for (let x = 292; x < 424; x += 11) box(x, x + 3, 83, 85, 0.031, tanD);
+  both(s => {
+    box(250, 300, 116, 130, 0.002, steel, s * 0.0218);                // placa plateada
+    cylX(222, 112, 0.006, 10, s * 0.0235, gmet, 20);                  // discos de la culata
+    cylX(222, 112, 0.0072, 4, s * 0.0256, steel, 10);
+    cylX(313, 82, 0.012, 4, s * 0.0162, steel, 12);                   // ruedas de la mira trasera
+  });
+  box(378, 424, 97, 111, 0.002, slot, 0.0218);                        // ventana de expulsión
+  cylX(352, 104, 0.018, 2.8, 0.030, steel, 10);                       // palanca de cerrojo
+  {
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 14, 10), steel);
+    kn.position.set(0.0395, wy(104), wz(352)); put(kn);
+  }
+  box(300, 326, 72, 90, 0.022, gmet);                                 // mira trasera
+  {
+    const tor = new THREE.Mesh(new THREE.TorusGeometry(0.0046, 0.0012, 8, 18), blk);
+    tor.position.set(0, wy(76), wz(303)); put(tor);
+  }
+
+  /* ---------- Guardamano de disparo y gatillo ---------- */
+  {
+    const g = new THREE.TorusGeometry(0.0195, 0.0022, 8, 28, Math.PI);
+    g.rotateZ(Math.PI); g.rotateY(Math.PI / 2);
+    const me = new THREE.Mesh(g, gmet);
+    me.scale.set(1, 1, 1.8);
+    me.position.set(0, wy(141), wz(293));
+    put(me);
+  }
+  box(289, 293, 141, 157, 0.006, gmet);
+
+  /* ---------- Empuñadura ---------- */
+  poly([[212, 138], [266, 138], [259, 172], [247, 228], [190, 228], [202, 176]], 0.038, tan);
+  box(190, 248, 226, 231, 0.04, gmet);
+  both(s => cylX(222, 196, 0.003, 3.2, s * 0.0205, steel, 10));
+
+  /* ---------- Cargador (grupo propio para animar la recarga) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  poly([[353, 134], [400, 134], [416, 218], [359, 221]], 0.03, magM);
+  poly([[357, 214], [418, 212], [421, 225], [361, 227]], 0.032, gmet);
+  both(s => { for (let i = 0; i < 4; i++) box(364 + i * 4, 394 + i * 5, 150 + i * 16, 152 + i * 16, 0.002, slot, s * 0.0165); });
+  K.cur = G;
+
+  /* ---------- Empuñadura angular delantera ---------- */
+  box(468, 552, 117, 123, 0.03, gmet);
+  poly([[472, 121], [548, 121], [541, 136], [476, 171], [448, 171], [452, 143]], 0.027, tan);
+  both(s => { for (let i = 0; i < 3; i++) box(458 + i * 7, 468 + i * 7, 150 + i * 4, 152 + i * 4, 0.002, slot, s * 0.0138); });
+
+  /* ---------- Bípode plegado ---------- */
+  box(612, 642, 118, 134, 0.03, blk);
+  box(618, 636, 132, 150, 0.02, blk);
+  poly([[598, 148], [652, 146], [660, 176], [600, 181]], 0.036, blk);
+  cylX(655, 170, 0.04, 5, 0, gmet, 14);
+  both(s => {
+    rod(652, 166, 768, 175, 2.4, gmet, s * 0.014);
+    box(764, 775, 172, 178, 0.008, rub, s * 0.014);
+  });
+
+  /* ---------- Culata ajustable ---------- */
+  poly([[19, 112], [41, 106], [43, 208], [18, 212]], 0.056, rub, 0, null, 0.002);
+  box(40, 66, 100, 130, 0.05, tan);
+  box(48, 168, 95, 104, 0.05, tan);                                   // apoyamejilla
+  poly([[168, 95], [190, 97], [168, 104]], 0.05, tan, 0, null, 0.0008);
+  both(s => {
+    poly([[41, 104], [112, 100], [152, 116], [152, 128], [72, 128], [68, 206], [43, 208]], 0.007, tan, s * 0.0245,
+      [[[49, 122], [60, 122], [60, 160], [49, 160]], [[49, 170], [60, 170], [60, 198], [49, 198]]], 0.0006);
+    cylX(110, 112, 0.012, 4.5, s * 0.0268, gmet, 12);
+  });
+  cylZ(66, 272, 124, 4.5, 4.5, steel, 14);                            // varilla telescópica
+  for (let i = 0; i < 9; i++) box(120 + i * 13, 126 + i * 13, 117, 121, 0.006, steel);
+
+  /* ---------- Mira telescópica ---------- */
+  box(338, 420, 57, 71, 0.032, blk);                                  // base
+  box(420, 472, 57, 72, 0.034, tan);                                  // bloque delantero
+  cylZ(346, 362, 43, 15, 15, blk, 28);                                // anillos
+  cylZ(436, 452, 43, 15, 15, blk, 28);
+  [354, 444].forEach(x => {
+    cylY(x, 26.5, 3, 3, steel, 8);
+    both(s => cylX(x, 43, 0.004, 3.3, s * 0.0168, steel, 8));
+  });
+  cylZ(278, 318, 43, 14.5, 11.5, blk, 36);                            // ocular
+  cylZ(275.5, 283, 43, 15.2, 15.2, rub, 36);
+  cylZ(277.5, 278.5, 43, 11, 11, lens, 28);
+  cylZ(318, 456, 43, 11.5, 11.5, blk, 36);                            // tubo
+  cylZ(456, 502, 43, 11.5, 17.5, blk, 36);                            // objetivo
+  cylZ(498, 504, 43, 18.6, 18.6, gmet, 36);
+  cylZ(503.2, 504.4, 43, 16.2, 16.2, lens, 32);
+  cylZ(321, 329, 43, 13.5, 13.5, tan, 36);                            // anillos color arena
+  cylZ(476, 484, 43, 15.8, 15.8, tan, 36);
+  cylZ(352, 368, 43, 13.4, 13.4, tanD, 36);                           // anillo de aumento
+  cylY(405, 25, 13, 7, tanD, 24);                                     // torreta de elevación
+  cylY(405, 16.5, 5, 8.3, tan, 24);
+  cylX(405, 43, 0.014, 6.2, 0.0225, tan, 20);                         // torreta de deriva
+  cylX(405, 43, 0.014, 6.2, -0.0225, gmet, 20);                       // paralaje
+
+  /* ---------- Puntos de anclaje ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(94.5), wz(893)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.03, wy(102), wz(395)); G.add(ejection);
+  const eye = new THREE.Vector3(0, wy(43), wz(274));                  // centro del ocular
+
+  // Fogonazo (se muestra solo al disparar)
+  const fc = document.createElement('canvas'); fc.width = fc.height = 128;
+  const fg = fc.getContext('2d');
+  const gr = fg.createRadialGradient(64, 64, 2, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,255,230,1)'); gr.addColorStop(0.25, 'rgba(255,200,110,.9)');
+  gr.addColorStop(0.6, 'rgba(255,120,30,.35)'); gr.addColorStop(1, 'rgba(255,80,0,0)');
+  fg.fillStyle = gr; fg.fillRect(0, 0, 128, 128);
+  const flashMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const flash = new THREE.Group();
+  const fp1 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flashMat);
+  const fp2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flashMat); fp2.rotation.y = Math.PI / 2;
+  const fp3 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flashMat); fp3.rotation.x = Math.PI / 2;
+  flash.add(fp1, fp2, fp3); flash.visible = false;
+  muzzle.add(flash);
+
+  // Reflejos metálicos con un entorno sencillo
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.9; });
+
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const grips = {
+    right: { p: V(0, wy(185), wz(232)), tilt: -0.23, scale: 1.12, s: 1 },
+    left: { p: V(0, wy(146), wz(500)), tilt: -0.5, scale: 1.0, s: -1 },
+    mag: { p: V(0, wy(178), wz(388)), tilt: 0.17, scale: 1.2, s: -1, drop: V(-0.03, -0.30, 0) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'scope' };
+}
+
+/* ============================================================
+   MANOS Y BRAZOS (guantes tácticos + mangas)
+   Cada mano es un puño que rodea un "poste" (empuñadura, guardamanos
+   o cargador). Los dedos son tubos curvos; el antebrazo se recalcula
+   en cada fotograma desde la muñeca hasta el hombro.
+   ============================================================ */
+const HM = {
+  glove: new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.88, metalness: 0.04 }),
+  shell: new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide }),
+  pad: new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.75, metalness: 0.12 }),
+  sleeve: new THREE.MeshStandardMaterial({ color: 0x4c5842, roughness: 0.95, metalness: 0 })
+};
+const LIMB_GEO = new THREE.CylinderGeometry(1.25, 1, 1, 18, 1, false);
+const _up = new THREE.Vector3(0, 1, 0), _lv = new THREE.Vector3();
+const _wv = new THREE.Vector3(), _dv = new THREE.Vector3(), _cv = new THREE.Vector3();
+
+function placeLimb(m, A, B, r) {
+  _lv.subVectors(B, A);
+  const L = _lv.length();
+  if (L < 1e-5) return;
+  m.position.addVectors(A, B).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(_up, _lv.multiplyScalar(1 / L));
+  m.scale.set(r, L, r);
+}
+
+// s = +1: dedos envuelven por el lado +X (mano derecha en empuñadura); s = -1: espejo
+function makeFist(s) {
+  const g = new THREE.Group(), D = Math.PI / 180, r = 0.0215;
+  const P = (deg, rad, y) => new THREE.Vector3(s * rad * Math.sin(deg * D), y, rad * Math.cos(deg * D));
+  const flen = [1, 1, 0.94, 0.8];
+  for (let i = 0; i < 4; i++) {
+    const y = 0.0285 - i * 0.0187, fr = 0.0092 - i * 0.0004, pts = [];
+    for (let k = 0; k <= 8; k++) {
+      const u = k / 8;
+      pts.push(P(92 + 150 * flen[i] * u, r + fr + 0.0004 + 0.003 * (1 - u), y - 0.0012 * u));
+    }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, fr, 8, false), HM.glove));
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(fr, 10, 8), HM.glove); tip.position.copy(pts[8]); g.add(tip);
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(fr * 1.1, 10, 8), HM.glove); kn.position.copy(pts[0]); g.add(kn);
+  }
+  // palma envolvente
+  const sh = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.078, 24, 1, true, -15 * D, 110 * D), HM.shell);
+  sh.scale.x = s; g.add(sh);
+  // dorso de la mano con refuerzo
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.078, 0.09), HM.glove);
+  slab.position.set(s * 0.036, 0, 0.047); slab.rotation.y = s * 0.12; g.add(slab);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.062, 0.05), HM.pad);
+  pad.position.set(s * 0.048, 0, 0.055); pad.rotation.y = s * 0.12; g.add(pad);
+  // pulgar
+  const tp = [];
+  for (let k = 0; k <= 6; k++) { const u = k / 6; tp.push(P(-8 - 118 * u, r + 0.0115 - 0.002 * u, 0.034 + 0.01 * u)); }
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tp), 14, 0.0105, 8, false), HM.glove));
+  const tt = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 10, 8), HM.glove); tt.position.copy(tp[6]); g.add(tt);
+  const tb = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 10, 8), HM.glove); tb.position.copy(tp[0]); g.add(tb);
+  g.userData.wrist = new THREE.Vector3(s * 0.042, 0, 0.098);
+  return g;
+}
+
+function makeHand(shoulder) {
+  const root = new THREE.Group();
+  const fists = { '-1': makeFist(-1), '1': makeFist(1) };
+  root.add(fists['-1'], fists['1']);
+  const cuff = new THREE.Mesh(LIMB_GEO, HM.glove), sleeve = new THREE.Mesh(LIMB_GEO, HM.sleeve);
+  cuff.scale.setScalar(0.0001); sleeve.scale.setScalar(0.0001);
+  return { root: root, fists: fists, cuff: cuff, sleeve: sleeve, shoulder: shoulder };
+}
+
+// Coloca la mano (posición/rotación/escala del puño) y recalcula el antebrazo
+function placeHand(h, pos, quat, sc, s) {
+  h.root.position.copy(pos); h.root.quaternion.copy(quat); h.root.scale.setScalar(sc);
+  h.fists['-1'].visible = s < 0; h.fists['1'].visible = s > 0;
+  h.root.updateMatrix();
+  _wv.copy((s < 0 ? h.fists['-1'] : h.fists['1']).userData.wrist).applyMatrix4(h.root.matrix);
+  _dv.subVectors(h.shoulder, _wv).normalize();
+  _cv.copy(_wv).addScaledVector(_dv, 0.06 * sc);
+  placeLimb(h.cuff, _wv, _cv, 0.028 * sc);
+  placeLimb(h.sleeve, _cv, h.shoulder, 0.034 * sc);
+}
+
+/* Reflector de punto verde (mira de la imagen de referencia).
+   Origen: centro de la base sobre el riel. Eje del cañón = -Z. */
+function frameGeo(w, h, th, rad, bar) {
+  const hw = w / 2, iw = hw - bar, ir = Math.max(rad - bar, 0.002);
+  const sh = new THREE.Shape();
+  sh.moveTo(-hw, 0); sh.lineTo(hw, 0); sh.lineTo(hw, h - rad);
+  sh.quadraticCurveTo(hw, h, hw - rad, h); sh.lineTo(-hw + rad, h);
+  sh.quadraticCurveTo(-hw, h, -hw, h - rad); sh.lineTo(-hw, 0);
+  const ih = h - bar, hole = new THREE.Path();
+  hole.moveTo(-iw, 0.003); hole.lineTo(iw, 0.003); hole.lineTo(iw, ih - ir);
+  hole.quadraticCurveTo(iw, ih, iw - ir, ih); hole.lineTo(-iw + ir, ih);
+  hole.quadraticCurveTo(-iw, ih, -iw, ih - ir); hole.lineTo(-iw, 0.003);
+  sh.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false, curveSegments: 8 });
+  g.translate(0, 0, -th / 2);
+  return g;
+}
+
+function buildReflex(blk, gm) {
+  const g = new THREE.Group();
+  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); g.add(me); return me; };
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  add(B(0.05, 0.010, 0.07), blk, 0, 0.005, 0);                              // base de riel
+  add(B(0.056, 0.004, 0.016), gm, 0, 0.002, 0);                             // abrazadera
+  add(B(0.044, 0.024, 0.064), blk, 0, 0.022, 0);                            // cuerpo inferior
+  add(new THREE.CylinderGeometry(0.0235, 0.0235, 0.007, 28), gm, 0, 0.0165, 0.0);   // selector de retícula
+  add(frameGeo(0.044, 0.040, 0.006, 0.010, 0.004), blk, 0, 0.034, 0.029);   // marco trasero
+  add(frameGeo(0.044, 0.040, 0.006, 0.010, 0.004), blk, 0, 0.034, -0.029);  // marco delantero
+  add(B(0.044, 0.004, 0.064), blk, 0, 0.072, 0);                            // techo
+  [-1, 1].forEach(s => add(B(0.003, 0.038, 0.058), blk, s * 0.0205, 0.053, 0));   // laterales
+  const lensM = new THREE.MeshStandardMaterial({ color: 0x7fb0c8, transparent: true, opacity: 0.09, roughness: 0.05, metalness: 0.2, depthWrite: false });
+  add(new THREE.PlaneGeometry(0.036, 0.034), lensM, 0, 0.0535, -0.0262);
+  const dot = add(new THREE.SphereGeometry(0.0013, 10, 8), new THREE.MeshBasicMaterial({ color: 0x2bff4a }), 0, 0.0535, -0.0255);
+  return { group: g, dot: dot };
+}
+
+function makeFlash(muzzle) {
+  const fc = document.createElement('canvas'); fc.width = fc.height = 128;
+  const fg = fc.getContext('2d');
+  const gr = fg.createRadialGradient(64, 64, 2, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,255,230,1)'); gr.addColorStop(0.25, 'rgba(255,200,110,.9)');
+  gr.addColorStop(0.6, 'rgba(255,120,30,.35)'); gr.addColorStop(1, 'rgba(255,80,0,0)');
+  fg.fillStyle = gr; fg.fillRect(0, 0, 128, 128);
+  const fm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const flash = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm); b.rotation.y = Math.PI / 2;
+  const c = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm); c.rotation.x = Math.PI / 2;
+  flash.add(a, b, c); flash.visible = false;
+  muzzle.add(flash);
+  return flash;
+}
+
+/* ============================================================
+   ARMA: QBZ-95 (bullpup) a partir de la imagen de referencia.
+   Coordenadas en píxeles de la imagen (1280x596), escala 0.00064 m/px.
+   Origen: eje del cañón, a la altura de la empuñadura.
+   ============================================================ */
+function buildQBZ() {
+  const K = makeKit(620, 222, 0.00064);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, rod = K.rod, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const pol = M(0x1f2226, 0.62, 0.12), pol2 = M(0x2c3036, 0.55, 0.15), steel = M(0x4a4f56, 0.4, 0.85);
+  const dark = M(0x2d3137, 0.45, 0.75), blk = M(0x101113, 0.7, 0.2), slot = M(0x050506, 0.9, 0);
+  const rub = M(0x0d0d0f, 0.95, 0), magM = M(0x25282c, 0.6, 0.2);
+
+  /* ---------- Cuerpo y culata ---------- */
+  poly([[76, 160], [455, 166], [492, 200], [792, 200], [800, 262], [668, 286], [560, 284], [346, 302], [72, 332], [64, 250]], 0.050, pol);
+  poly([[62, 160], [104, 156], [108, 326], [68, 336]], 0.058, rub, 0, null, 0.002);       // quijera
+  box(360, 464, 182, 216, 0.0506, pol2);                                                  // tapa de expulsión
+  box(338, 462, 256, 286, 0.0506, pol2);                                                  // panel inferior
+  both(s => {
+    cylX(516, 262, 0.004, 9, s * 0.0252, slot, 16);                                       // pasador
+    cylX(106, 264, 0.007, 8, s * 0.0292, dark, 14);                                       // palanca trasera
+    box(380, 400, 184, 192, 0.0004, slot, s * 0.0254);
+  });
+
+  /* ---------- Asa de transporte con ventana ---------- */
+  poly([[466, 172], [488, 104], [516, 88], [704, 90], [748, 114], [792, 172], [802, 206], [468, 206]], 0.040, pol, 0,
+    [[[526, 118], [704, 116], [742, 150], [738, 186], [526, 186]]], 0.0008);
+  box(706, 724, 146, 186, 0.008, steel);                                                  // alza trasera
+  box(498, 716, 84, 90, 0.028, dark);                                                     // riel superior
+  for (let x = 506; x < 712; x += 14) box(x, x + 5, 83, 85, 0.0282, slot);
+
+  /* ---------- Guardamanos y punto de mira ---------- */
+  poly([[790, 198], [1004, 206], [1006, 250], [796, 264]], 0.046, pol);
+  for (let x = 812; x < 946; x += 9) box(x, x + 4, 218, 256, 0.0476, slot);               // estrías
+  for (let i = 0; i < 5; i++) box(820 + i * 36, 842 + i * 36, 204, 212, 0.0474, slot);   // ranuras de ventilación
+  poly([[946, 204], [962, 204], [992, 124], [994, 80], [958, 82], [950, 126]], 0.014, pol2);
+  both(s => box(944, 998, 74, 96, 0.006, pol, s * 0.012));
+  box(966, 974, 58, 90, 0.004, steel);
+
+  /* ---------- Cañón y apagallamas ---------- */
+  cylZ(1000, 1182, 222, 10.5, 10.5, steel, 20);
+  cylZ(1002, 1016, 222, 17, 17, dark, 20);
+  cylZ(990, 1140, 203, 4.6, 4.6, dark, 10);                                               // tubo de gas
+  cylZ(1168, 1238, 222, 13.5, 13.5, blk, 24);
+  [1180, 1196, 1212, 1228].forEach(x => cylZ(x, x + 4, 222, 14, 14, slot, 24));
+
+  /* ---------- Empuñadura, guardamonte y gatillo ---------- */
+  poly([[588, 282], [692, 288], [704, 332], [650, 430], [572, 432], [580, 384], [598, 324]], 0.034, pol);
+  box(572, 650, 424, 433, 0.036, pol2);
+  poly([[646, 300], [798, 354], [788, 366], [640, 334]], 0.012, pol2);                    // guardamonte alargado
+  box(690, 697, 294, 322, 0.006, steel);                                                  // gatillo
+
+  /* ---------- Cargador curvo (grupo propio para la recarga) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  poly([[342, 296], [424, 300], [464, 372], [502, 432], [542, 482], [534, 542], [484, 554], [440, 520], [392, 432]], 0.032, magM);
+  poly([[478, 552], [538, 540], [546, 553], [486, 567]], 0.034, pol2);
+  [[[368, 312], [410, 420], [452, 470], [488, 522]], [[396, 310], [438, 400], [486, 456], [516, 506]]].forEach(ch => {
+    both(s => { for (let i = 0; i < ch.length - 1; i++) rod(ch[i][0], ch[i][1], ch[i + 1][0], ch[i + 1][1], 2.4, pol2, s * 0.0166); });
+  });
+  K.cur = G;
+
+  /* ---------- Mira de punto verde sobre el asa ---------- */
+  const rf = buildReflex(blk, dark);
+  const sx = wz(598), sy = wy(86);
+  rf.group.position.set(0, sy, sx);
+  G.add(rf.group);
+  const eye = V(0, sy + 0.0535, sx + 0.032);
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(222), wz(1240)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.026, wy(205), wz(430)); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.8; });
+
+  const grips = {
+    right: { p: V(0, wy(358), wz(637)), tilt: -0.21, scale: 1.08, s: 1 },
+    left: { p: V(0, wy(232), wz(878)), tilt: 0, axis: 'z', scale: 1.0, s: 1 },
+    mag: { p: V(0, wy(405), wz(432)), tilt: 0.35, scale: 1.3, s: -1, drop: V(0, -0.28, -0.04) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'reddot', dot: rf.dot };
+}
+
+/* ============================================================
+   ARMA: AK-74 MUTANT (receptor tipo AR con cargador curvo de AK).
+   Coordenadas en píxeles de la imagen (640x320), escala 0.00157 m/px.
+   Origen: eje del cañón, a la altura de la empuñadura. Sin óptica: miras de hierro.
+   ============================================================ */
+function buildMutant() {
+  const X0 = 210, Y0 = 100, U = 0.00157;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, rod = K.rod, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const blk = M(0x17181b, 0.5, 0.45), rail = M(0x222427, 0.5, 0.5), pl = M(0x1b1c1f, 0.7, 0.1);
+  const mg = M(0x1d1f22, 0.62, 0.12), steel = M(0x3c4046, 0.4, 0.85), slot = M(0x040405, 0.9, 0), rub = M(0x0e0e10, 0.95, 0);
+
+  /* ---------- Culata colapsable tipo M4 ---------- */
+  cylZ(100, 178, 105, 12, 12, blk, 24);                                                       // tubo del buffer
+  poly([[54, 90], [176, 92], [178, 116], [110, 124], [96, 150], [78, 176], [64, 172], [76, 142], [54, 126]], 0.046, pl);
+  for (let x = 70; x < 150; x += 14) box(x, x + 8, 96, 102, 0.0464, slot);                  // ranuras de aligeramiento
+  poly([[50, 90], [64, 90], [72, 140], [66, 176], [54, 172], [56, 130]], 0.05, rub, 0, null, 0.002);   // quijera
+  box(124, 150, 122, 131, 0.02, steel);                                                      // palanca de ajuste
+
+  /* ---------- Receptores ---------- */
+  poly([[172, 86], [345, 86], [348, 124], [172, 126]], 0.044, blk);
+  poly([[172, 122], [266, 122], [266, 160], [240, 162], [206, 152], [172, 142]], 0.042, blk);
+  box(248, 300, 92, 104, 0.0446, rail);                                                      // tapa de expulsión
+  box(176, 345, 82.5, 87, 0.021, rail);                                                      // riel superior
+  for (let x = 180; x < 342; x += 9) box(x, x + 4, 81.6, 83.4, 0.0212, slot);
+  both(s => {
+    cylX(318, 104, 0.010, 6.5, s * 0.0226, steel, 12);                                       // asistencia de cierre
+    cylX(190, 130, 0.006, 7, s * 0.0222, steel, 14);                                         // selector / seguro
+    box(212, 232, 124, 128, 0.0004, slot, s * 0.0222);
+  });
+  box(254, 302, 122, 136, 0.046, rail);                                                      // adaptador de cargador AK
+
+  /* ---------- Empuñadura y gatillo ---------- */
+  poly([[190, 142], [226, 140], [222, 162], [196, 205], [156, 200], [168, 176], [186, 160]], 0.034, pl);
+  for (let i = 0; i < 3; i++) both(s => box(176 - i * 4, 190 - i * 4, 170 + i * 9, 173 + i * 9, 0.0004, slot, s * 0.0172));
+  poly([[222, 152], [264, 152], [264, 158], [238, 168], [222, 162]], 0.010, blk);          // guardamonte
+  box(236, 241, 148, 162, 0.006, steel);                                                    // gatillo
+
+  /* ---------- Cargador curvo de AK (grupo propio para la recarga) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  poly([[262, 124], [294, 124], [322, 160], [350, 198], [352, 224], [332, 232], [308, 205], [282, 170], [262, 140]], 0.034, mg);
+  poly([[330, 229], [354, 222], [357, 233], [334, 240]], 0.036, rub);
+  [[[270, 138], [292, 174], [322, 210], [340, 228]], [[284, 130], [308, 168], [336, 204], [348, 220]]].forEach(ch => {
+    both(s => { for (let i = 0; i < ch.length - 1; i++) rod(ch[i][0], ch[i][1], ch[i + 1][0], ch[i + 1][1], 2.6, rub, s * 0.0166); });
+  });
+  K.cur = G;
+
+  /* ---------- Guardamanos largo con ranuras (M-LOK) y riel ---------- */
+  poly([[300, 84], [582, 86], [584, 118], [300, 120]], 0.046, rail);
+  for (let x = 320; x < 566; x += 13) both(s => {
+    box(x, x + 7, 91, 97, 0.0004, slot, s * 0.0232);
+    box(x, x + 7, 103, 109, 0.0004, slot, s * 0.0232);
+  });
+  box(300, 584, 80.6, 86, 0.022, rail);                                                       // riel superior
+  for (let x = 304; x < 580; x += 8) box(x, x + 4, 79.8, 81.8, 0.0222, slot);
+  box(300, 584, 118, 122, 0.024, rail);                                                       // riel inferior
+  box(580, 590, 84, 120, 0.048, blk);                                                         // tapa delantera
+
+  /* ---------- Cañón y freno de boca ---------- */
+  cylZ(580, 606, 100, 8, 8, steel, 16);
+  cylZ(598, 618, 100, 9.8, 9.8, blk, 20);
+  [602, 607, 612].forEach(x => cylZ(x, x + 2.5, 100, 10.2, 10.2, slot, 20));
+
+  /* ---------- Miras de hierro abatibles ---------- */
+  box(284, 300, 80, 84, 0.02, steel);                                                         // base trasera
+  both(s => box(288, 296, 76, 84, 0.003, steel, s * 0.0068));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0058, 0.0017, 8, 22), blk);
+  ring.position.set(0, wy(74), wz(292)); put(ring);                                           // aro trasero (apertura)
+  box(548, 556, 78, 84, 0.012, blk);                                                          // base delantera
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.0068, 0.0018, 8, 22), blk);
+  hood.position.set(0, wy(74), wz(552)); put(hood);                                           // aro protector
+  box(551, 553, 74, 79, 0.0018, steel);                                                       // punto de mira
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(100), wz(620)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.024, wy(98), wz(272)); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.85; });
+  const eye = V(0, wy(74), wz(292) + 0.012);
+  const grips = {
+    right: { p: V(0, wy(172), wz(190)), tilt: -0.5, scale: 1.08, s: 1 },
+    left: { p: V(0, wy(102), wz(470)), tilt: 0, axis: 'z', scale: 1.08, s: 1 },
+    mag: { p: V(0, wy(175), wz(303)), tilt: 0.55, scale: 1.3, s: -1, drop: V(0, -0.27, -0.12) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'iron' };
+}
+
+/* ============================================================
+   ARMA: VSS VINTOREZ (silenciada integral, mira 4x).
+   Coordenadas en píxeles de la imagen (1920x1080), escala 0.00054 m/px.
+   Origen: eje del cañón, a la altura de la empuñadura.
+   ============================================================ */
+function buildVSS() {
+  const X0 = 800, Y0 = 610, U = 0.00054;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, cylY = K.cylY, rod = K.rod, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const woodTex = noiseTex(128, '#c79a54', 16, (g, sz) => {
+    for (let i = 0; i < 46; i++) {
+      g.strokeStyle = 'rgba(110,65,20,' + (0.08 + Math.random() * 0.16) + ')'; g.lineWidth = 1 + Math.random() * 1.5;
+      const y = Math.random() * sz;
+      g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(sz * .3, y + (Math.random() - .5) * 10, sz * .6, y + (Math.random() - .5) * 10, sz, y); g.stroke();
+    }
+  });
+  const wood = mat(woodTex, 3, 3, { roughness: 0.6, metalness: 0.02 });
+  const gray = M(0x9a9ea3, 0.42, 0.85), blued = M(0x25272a, 0.45, 0.7), sup = M(0x1d1e21, 0.5, 0.7), sup2 = M(0x242528, 0.55, 0.6);
+  const steel = M(0xb4b8bc, 0.35, 0.9), blk = M(0x111214, 0.7, 0.2), rub = M(0x0e0e10, 0.95, 0), slot = M(0x050506, 0.9, 0);
+  const handM = M(0x23222a, 0.9, 0.05);
+  const magM = new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.4, metalness: 0.1, transparent: true, opacity: 0.88 });
+
+  /* ---------- Culata de madera con empuñadura de pistola (calada) ---------- */
+  poly([[228, 640], [622, 642], [684, 620], [745, 612], [752, 700], [862, 722], [846, 852], [724, 852], [252, 832], [232, 740]], 0.040, wood, 0,
+    [[[326, 722], [346, 690], [516, 690], [500, 804], [362, 802], [342, 782]], [[586, 780], [586, 708], [602, 688], [730, 688], [736, 728]]], 0.002);
+  poly([[226, 642], [260, 642], [268, 836], [232, 830]], 0.046, rub, 0, null, 0.002);        // quijera de goma
+
+  /* ---------- Receptor ---------- */
+  poly([[752, 598], [968, 604], [970, 720], [760, 704]], 0.040, gray);
+  poly([[754, 586], [800, 562], [1110, 556], [1112, 610], [752, 612]], 0.042, blued);
+  [846, 926].forEach(x => box(x - 4, x + 4, 566, 606, 0.0426, M(0x34373b, 0.5, 0.6)));       // estampados de la tapa
+  box(848, 935, 628, 648, 0.006, steel, 0.0245);                                              // palanca de cerrojo
+  box(988, 1122, 686, 704, 0.044, gray);                                                      // pozo del cargador
+  poly([[846, 684], [962, 684], [972, 724], [846, 724]], 0.010, blued, 0,
+    [[[868, 696], [948, 696], [954, 712], [870, 712]]], 0.0004);                              // guardamonte
+  box(903, 911, 660, 700, 0.006, steel);                                                      // gatillo
+
+  /* ---------- Cargador de 35 balas (translúcido) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  poly([[990, 690], [1112, 690], [1152, 830], [1168, 912], [1052, 928], [1022, 820]], 0.036, magM);
+  poly([[1050, 926], [1170, 910], [1174, 925], [1056, 941]], 0.038, rub);
+  for (let i = 0; i < 6; i++) { const y = 724 + i * 32, x0 = 1010 + i * 7, x1 = 1118 + i * 8; both(s => rod(x0, y, x1, y + 4, 3.2, slot, s * 0.0185)); }
+  K.cur = G;
+
+  /* ---------- Guardamanos de goma y silenciador integral ---------- */
+  box(1110, 1288, 558, 694, 0.058, handM);
+  cylZ(1286, 1300, 609, 40, 40, gray, 28);
+  poly([[1292, 578], [1330, 570], [1412, 566], [1412, 576], [1300, 582]], 0.012, steel);   // alza abatible
+  cylZ(1296, 1432, 609, 38, 38, sup, 32);
+  cylZ(1432, 1885, 609, 41, 41, sup2, 40);
+  cylZ(1430, 1441, 609, 42.5, 42.5, gray, 40);
+  cylZ(1700, 1710, 609, 42, 42, gray, 40);
+  cylZ(1868, 1888, 609, 42.5, 42.5, blk, 40);
+  poly([[1826, 570], [1868, 568], [1872, 548], [1860, 544], [1834, 548]], 0.010, steel);    // punto de mira
+
+  /* ---------- Mira telescópica 4x en montura lateral ---------- */
+  box(826, 1102, 520, 556, 0.026, gray);
+  box(820, 900, 514, 552, 0.040, gray);
+  box(1040, 1100, 514, 552, 0.040, gray);
+  cylZ(588, 650, 472, 40, 44, rub, 32);                                                       // gomaojo
+  cylZ(648, 782, 472, 34, 34, blk, 32);                                                       // cuerpo del ocular
+  for (let x = 662; x < 776; x += 14) cylZ(x, x + 4, 472, 34.6, 34.6, slot, 32);
+  cylZ(782, 904, 474, 22, 26, steel, 24);                                                     // cuello
+  cylZ(900, 1088, 476, 47, 47, steel, 32);                                                    // carcasa central
+  cylZ(1088, 1240, 473, 33, 36, steel, 32);                                                   // objetivo
+  cylZ(1236, 1245, 473, 38, 38, blk, 32);
+  cylZ(1244, 1246, 473, 31, 31, M(0x0b2233, 0.06, 0.9), 28);
+  cylY(985, 414, 38, 20, steel, 20);                                                          // torreta de elevación
+  cylY(985, 390, 14, 15, blk, 20);
+  both(s => cylX(985, 478, 0.012, 17, s * 0.0415, steel, 18));                               // torreta lateral
+  const eye = V(0, wy(472), wz(586));
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(609), wz(1892)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.026, wy(598), wz(900)); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.85; });
+  const grips = {
+    right: { p: V(0, wy(782), wz(802)), tilt: -0.18, scale: 1.12, s: 1 },
+    left: { p: V(0, wy(626), wz(1200)), tilt: 0, axis: 'z', scale: 1.25, s: 1 },
+    mag: { p: V(0, wy(790), wz(1090)), tilt: 0.25, scale: 1.35, s: -1, drop: V(0, -0.30, -0.05) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'scope' };
+}
+
+/* ============================================================
+   ARMA: SAIGA-12K (escopeta semiautomática tipo AK, calibre 12).
+   Coordenadas en píxeles de la imagen (~1816x650), escala 0.00055 m/px.
+   Origen: eje del cañón, a la altura de la empuñadura. Miras de hierro.
+   ============================================================ */
+function buildSaiga() {
+  const X0 = 560, Y0 = 160, U = 0.00055;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, rod = K.rod, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const blk = M(0x141517, 0.55, 0.45), pl = M(0x1a1b1e, 0.7, 0.1), pl2 = M(0x24262a, 0.6, 0.15);
+  const steel = M(0x3a3e44, 0.4, 0.85), slot = M(0x040405, 0.9, 0), rub = M(0x0d0d0f, 0.95, 0);
+
+  /* ---------- Culata plegable (extendida) ---------- */
+  poly([[72, 174], [330, 170], [500, 160], [512, 210], [440, 238], [200, 292], [112, 324], [78, 320]], 0.040, pl);
+  poly([[68, 174], [90, 174], [96, 322], [76, 320]], 0.042, rub, 0, null, 0.002);         // quijera
+  both(s => poly([[150, 214], [330, 196], [330, 206], [150, 232]], 0.002, slot, s * 0.0206, null, 0.0003));  // hueco estampado
+  box(486, 520, 160, 236, 0.046, steel);                                                      // bisagra de plegado
+  { const sw = new THREE.Mesh(new THREE.TorusGeometry(0.0085, 0.0018, 8, 18), steel); sw.position.set(-0.024, wy(190), wz(462)); sw.rotation.y = Math.PI / 2; put(sw); }
+
+  /* ---------- Receptor tipo AK ---------- */
+  poly([[505, 178], [518, 128], [560, 100], [1032, 98], [1034, 190], [1000, 218], [520, 212]], 0.044, blk);
+  box(745, 830, 98, 126, 0.0462, pl2);                                                       // tapa
+  box(560, 744, 104, 128, 0.0455, pl2);
+  poly([[610, 188], [668, 150], [788, 150], [792, 160], [692, 172], [642, 208]], 0.008, steel, 0.026);   // palanca de armado
+  cylX(618, 190, 0.010, 18, 0.0275, steel, 18);
+  both(s => { cylX(535, 196, 0.006, 8, s * 0.0232, steel, 12); box(880, 975, 150, 158, 0.0004, slot, s * 0.0228); });
+  box(960, 1034, 190, 210, 0.046, pl2);
+
+  /* ---------- Guardamanos de polímero y tubo de gas ---------- */
+  poly([[996, 126], [1300, 114], [1388, 124], [1398, 172], [1388, 190], [1000, 220]], 0.054, pl);
+  both(s => box(1102, 1326, 158, 194, 0.0004, slot, s * 0.0272));                          // zona de agarre texturizada
+  for (let x = 1112; x < 1322; x += 9) both(s => box(x, x + 3, 162, 190, 0.0004, rub, s * 0.0274));
+  cylZ(1030, 1402, 105, 8.5, 8.5, blk, 14);                                                   // tubo de gas
+  box(1040, 1300, 98, 106, 0.024, pl2);
+
+  /* ---------- Cañón y boca ---------- */
+  cylZ(1396, 1742, 160, 15.5, 15.5, steel, 24);
+  cylZ(1702, 1752, 160, 18.5, 18.5, blk, 24);
+  [1712, 1722, 1732].forEach(x => cylZ(x, x + 2.5, 160, 19, 19, slot, 24));
+  box(1310, 1322, 190, 206, 0.006, steel);
+
+  /* ---------- Empuñadura, guardamonte y gatillo ---------- */
+  poly([[545, 238], [625, 238], [620, 300], [600, 365], [598, 420], [560, 430], [522, 420], [520, 385], [540, 320]], 0.036, pl);
+  for (let i = 0; i < 4; i++) both(s => box(536, 566, 300 + i * 22, 306 + i * 22, 0.0004, slot, s * 0.0182));
+  poly([[640, 240], [748, 240], [752, 298], [650, 294]], 0.006, steel, 0,
+    [[[656, 252], [736, 252], [738, 284], [664, 284]]], 0.0003);
+  box(680, 686, 250, 278, 0.006, steel);
+
+  /* ---------- Cargador de 5 cartuchos (grupo propio para la recarga) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  poly([[808, 226], [968, 226], [1028, 438], [1014, 462], [890, 486], [866, 360]], 0.052, pl);
+  for (let i = 0; i < 6; i++) both(s => box(816 + i * 9, 822 + i * 9, 230, 250, 0.0004, slot, s * 0.0262));
+  poly([[892, 484], [1016, 460], [1022, 474], [896, 498]], 0.054, rub);
+  K.cur = G;
+
+  /* ---------- Miras de hierro (alza sobre el receptor, punto en la boca) ---------- */
+  box(950, 1002, 90, 99, 0.014, steel);
+  both(s => box(962, 972, 80, 92, 0.003, steel, s * 0.0045));                                // alza en "U"
+  box(1676, 1708, 130, 146, 0.016, blk);
+  box(1690, 1694, 80, 134, 0.003, steel);                                                    // punto de mira
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(160), wz(1756)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.026, wy(140), wz(820)); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.85; });
+  const eye = V(0, wy(80), wz(967) + 0.008);
+  const grips = {
+    right: { p: V(0, wy(335), wz(578)), tilt: -0.23, scale: 1.1, s: 1 },
+    left: { p: V(0, wy(170), wz(1200)), tilt: 0, axis: 'z', scale: 1.12, s: 1 },
+    mag: { p: V(0, wy(355), wz(940)), tilt: 0.23, scale: 1.4, s: -1, drop: V(0, -0.30, -0.07) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'iron' };
+}
+
+/* ============================================================
+   ARMA: MOSSBERG 500 ATI (escopeta de bombeo, culata táctica FDE).
+   Coordenadas en píxeles de la imagen (~2200 px de ancho), escala 0.00044 m/px.
+   Origen: eje del cañón, a la altura de la empuñadura. Sin cargador: el
+   tubo bajo el cañón se carga cartucho por cartucho.
+   ============================================================ */
+function buildMossberg() {
+  const X0 = 600, Y0 = 650, U = 0.00044;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const tan = M(0xb8a078, 0.7, 0.05), tanD = M(0x9b865f, 0.75, 0.05), blk = M(0x16171a, 0.5, 0.5), rail = M(0x1f2023, 0.5, 0.5);
+  const steel = M(0x3a3e44, 0.4, 0.85), slot = M(0x040405, 0.9, 0), rub = M(0x0d0d0f, 0.95, 0);
+
+  /* ---------- Culata ATI ajustable con empuñadura de pistola ---------- */
+  poly([[70, 716], [498, 690], [506, 722], [496, 742], [190, 760], [84, 800]], 0.040, tan);          // carrillera
+  poly([[84, 806], [196, 768], [350, 846], [330, 864], [212, 800], [110, 925], [96, 1010], [76, 1000], [78, 830]], 0.032, tan);  // soporte inferior
+  poly([[8, 560], [96, 556], [100, 1010], [40, 1056], [22, 1040]], 0.046, rub, 0, null, 0.003);       // quijera
+  [[258, 330, 775, 787], [300, 372, 758, 770]].forEach(r => box(r[0], r[1], r[2], r[3], 0.0405, slot));
+  both(s => cylX(110, 738, 0.006, 12, s * 0.0205, steel, 14));
+  poly([[505, 700], [585, 675], [625, 690], [640, 740], [640, 820], [580, 828], [510, 800], [500, 740]], 0.052, tan);
+  poly([[520, 808], [700, 822], [704, 880], [672, 960], [662, 1032], [560, 1038], [545, 1020], [558, 935], [540, 880]], 0.034, tan);  // empuñadura
+  both(s => poly([[548, 930], [590, 940], [582, 1018], [556, 1022]], 0.0016, rub, s * 0.0178, null, 0.0003));
+
+  /* ---------- Receptor, riel y puerto de expulsión ---------- */
+  poly([[590, 672], [640, 642], [780, 635], [790, 610], [1115, 610], [1118, 770], [1090, 772], [640, 780], [590, 770]], 0.046, blk);
+  box(785, 1115, 598, 622, 0.026, rail);
+  for (let x = 792; x < 1112; x += 18) box(x, x + 8, 596, 600, 0.0262, slot);
+  box(832, 1040, 645, 690, 0.0472, slot);                                                           // ventana de expulsión
+  both(s => [730, 795, 858].forEach(x => cylX(x, 722, 0.003, 6, s * 0.0235, steel, 10)));
+  poly([[640, 770], [1090, 772], [1080, 800], [760, 808], [650, 800]], 0.040, blk);                 // grupo del gatillo
+  poly([[712, 795], [840, 795], [846, 885], [718, 880]], 0.006, steel, 0, [[[730, 806], [830, 806], [832, 868], [734, 866]]], 0.0003);
+  box(758, 764, 812, 852, 0.006, steel);                                                            // gatillo
+
+  /* ---------- Cañón, cubierta ventilada y tubo de cartuchos ---------- */
+  cylZ(1110, 2215, 652, 22, 22, blk, 24);
+  box(1118, 2150, 616, 640, 0.034, blk);
+  for (let x = 1190; x < 2100; x += 42) box(x, x + 28, 622, 636, 0.0346, slot);                       // ventilación
+  cylZ(2150, 2215, 652, 22.5, 22.5, blk, 24);
+  cylZ(2205, 2215, 652, 23.5, 23.5, steel, 24);
+  box(1100, 2000, 670, 690, 0.02, blk);
+  cylZ(1110, 2000, 712, 24, 24, blk, 24);
+  cylZ(1990, 2000, 712, 28, 28, steel, 24);
+  box(1950, 2105, 690, 730, 0.032, blk);                                                            // riel inferior
+  [1970, 2010, 2050, 2090].forEach(x => both(s => cylX(x, 712, 0.004, 8, s * 0.0165, steel, 10)));
+
+  /* ---------- Guardamanos de bombeo (se desliza al disparar) ---------- */
+  const pumpG = new THREE.Group();
+  G.add(pumpG);
+  K.cur = pumpG;
+  poly([[1318, 688], [1830, 682], [1838, 712], [1830, 770], [1330, 778], [1316, 740]], 0.050, tan);
+  for (let x = 1360; x < 1810; x += 22) both(s => box(x, x + 4, 706, 762, 0.0004, tanD, s * 0.0252));
+  box(1300, 1330, 690, 780, 0.044, blk);
+  K.cur = G;
+  const magG = new THREE.Group();                                                                    // sin cargador: grupo vacío
+  G.add(magG);
+
+  /* ---------- Miras: anillo fantasma y punto con perla dorada ---------- */
+  box(836, 866, 594, 600, 0.02, steel);
+  box(844, 856, 572, 598, 0.003, steel, 0.0088); box(844, 856, 572, 598, 0.003, steel, -0.0088);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0085, 0.0016, 8, 24), blk);
+  ring.position.set(0, wy(572), wz(850)); put(ring);
+  box(2156, 2188, 640, 652, 0.012, blk);
+  box(2168, 2175, 574, 640, 0.010, blk);
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), M(0xd4a017, 0.4, 0.6));
+  bead.position.set(0, wy(572), wz(2171)); put(bead);
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(652), wz(2220)); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.026, wy(668), wz(930)); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.85; });
+  const eye = V(0, wy(572), wz(850) + 0.012);
+  const grips = {
+    right: { p: V(0, wy(925), wz(615)), tilt: -0.05, scale: 1.2, s: 1 },
+    left: { p: V(0, wy(730), wz(1575)), tilt: 0, axis: 'z', scale: 1.12, s: 1 },
+    mag: { p: V(0, wy(835), wz(935)), tilt: 0.1, scale: 1.15, s: 1, drop: V(0, 0, 0) }      // puerto de carga (mano derecha)
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'iron', pump: pumpG };
+}
+
+/* ============================================================
+   MIRA PUNTO ROJO DE 4 RETÍCULAS (reflex rectangular, 2.ª imagen de referencia)
+   Origen: centro de la base sobre el riel. Eje del cañón = -Z (el tirador mira desde +Z).
+   Lleva: marco rectangular de bordes redondeados, capucha, cúpula del emisor,
+   estrías superiores, dial selector trasero con los 3 iconos de retícula
+   (punto-mira, cruz, círculo), perilla lateral de la abrazadera y tapa de ajuste.
+   ============================================================ */
+function dialTex(size) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), R = size / 2;
+  g.fillStyle = '#0e0e10'; g.fillRect(0, 0, size, size);
+  g.strokeStyle = '#2b2c30'; g.lineWidth = size * 0.012;
+  for (let a = 0; a < 360; a += 10) {                       // moleteado del borde
+    const r = a * Math.PI / 180;
+    g.beginPath();
+    g.moveTo(R + Math.sin(r) * R * 0.88, R - Math.cos(r) * R * 0.88);
+    g.lineTo(R + Math.sin(r) * R * 0.99, R - Math.cos(r) * R * 0.99);
+    g.stroke();
+  }
+  g.strokeStyle = '#ececec'; g.fillStyle = '#ececec'; g.lineWidth = size * 0.022;
+  const icon = (kind, cx, cy, s) => {
+    g.beginPath();
+    if (kind === 0) {                                        // círculo con mira y punto central
+      g.arc(cx, cy, s, 0, 6.283);
+      g.moveTo(cx - s * 1.5, cy); g.lineTo(cx - s * 0.5, cy); g.moveTo(cx + s * 0.5, cy); g.lineTo(cx + s * 1.5, cy);
+      g.moveTo(cx, cy - s * 1.5); g.lineTo(cx, cy - s * 0.5); g.moveTo(cx, cy + s * 0.5); g.lineTo(cx, cy + s * 1.5);
+      g.stroke(); g.beginPath(); g.arc(cx, cy, s * 0.14, 0, 6.283); g.fill();
+    } else if (kind === 1) {                                 // cruz
+      g.moveTo(cx - s * 1.3, cy); g.lineTo(cx + s * 1.3, cy); g.moveTo(cx, cy - s * 1.3); g.lineTo(cx, cy + s * 1.3); g.stroke();
+    } else { g.arc(cx, cy, s, 0, 6.283); g.stroke(); }       // círculo
+  };
+  const s = size * 0.075, rr = R * 0.5;
+  [-1, 0, 1].forEach((k, i) => {
+    const a = k * 52 * Math.PI / 180;
+    icon(i, R + Math.sin(a) * rr, R - Math.cos(a) * rr + R * 0.12, s);
+  });
+  g.beginPath(); g.arc(R, R * 0.30, size * 0.022, 0, 6.283); g.fill();     // indicador blanco
+  return mkTex(c);
+}
+
+function buildRedDot4(blk, gm, dotHex) {
+  const g = new THREE.Group();
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); g.add(me); return me; };
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.4, metalness: 0.85 });
+  // base y abrazadera de riel
+  add(B(0.050, 0.006, 0.066), blk, 0, 0.003, 0);
+  add(B(0.058, 0.004, 0.018), gm, 0, 0.002, 0);
+  const knob = add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.009, 18), blk, -0.0305, 0.009, 0); knob.rotation.z = Math.PI / 2;
+  const kcap = add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.003, 12), steel, -0.0365, 0.009, 0); kcap.rotation.z = Math.PI / 2;
+  // cuerpo inferior y dial selector trasero
+  add(B(0.046, 0.024, 0.062), blk, 0, 0.018, 0);
+  const dial = add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.004, 36), gm, 0, 0.018, 0.0315); dial.rotation.x = Math.PI / 2;
+  add(new THREE.CircleGeometry(0.0118, 36), new THREE.MeshStandardMaterial({ map: dialTex(256), roughness: 0.6, metalness: 0.1 }), 0, 0.018, 0.0337);
+  // cúpula del emisor
+  add(new THREE.CylinderGeometry(0.0185, 0.0205, 0.004, 32), blk, 0, 0.032, 0);
+  // marcos de la ventana (delantero y trasero), techo y laterales
+  add(frameGeo(0.052, 0.038, 0.004, 0.009, 0.0035), blk, 0, 0.031, -0.0245);
+  add(frameGeo(0.052, 0.038, 0.004, 0.009, 0.0035), blk, 0, 0.031, 0.0225);
+  add(B(0.052, 0.004, 0.049), blk, 0, 0.0675, -0.001);
+  [-1, 1].forEach(s => add(B(0.0025, 0.038, 0.047), blk, s * 0.0258, 0.050, -0.001));
+  [-0.007, 0, 0.007].forEach(x => add(B(0.0025, 0.0025, 0.012), gm, x, 0.0702, -0.012));   // estrías superiores
+  const cap = add(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 14), steel, 0.0275, 0.018, -0.010); cap.rotation.z = Math.PI / 2;   // tapa de ajuste
+  // cristal y punto rojo
+  const lensM = new THREE.MeshStandardMaterial({ color: 0x8fb4c8, transparent: true, opacity: 0.10, roughness: 0.05, metalness: 0.2, depthWrite: false });
+  add(new THREE.PlaneGeometry(0.046, 0.031), lensM, 0, 0.0505, -0.0215);
+  const dot = add(new THREE.SphereGeometry(0.0013, 10, 8), new THREE.MeshBasicMaterial({ color: dotHex }), 0, 0.0505, -0.0205);
+  return { group: g, dot: dot };
+}
+
+/* ============================================================
+   ARMA: MP40 (subfusil 9x19 mm, cargador de 30, SOLO automático)
+   con reflex de 4 retículas (punto rojo) sobre montura picatinny.
+   Coordenadas en píxeles de la foto de referencia (600x452), REFLEJADAS
+   en X (X = 600 - xFoto) porque el kit usa "hacia delante = X creciente".
+   Las funciones bx/cz/cx/rd/pl reciben coordenadas de la FOTO directamente.
+   Escala 0.00158 m/px (MP40 con culata extendida = 833 mm).
+   Origen: eje del cañón, a la altura de la empuñadura.
+   ============================================================ */
+function buildMP40() {
+  const U = 0.00158, X0 = 190, Y0 = 177;
+  const K = makeKit(X0, Y0, U);
+  const G = K.G, wz = K.wz, wy = K.wy, M = K.M, put = K.put, box = K.box, cylZ = K.cylZ, cylX = K.cylX, rod = K.rod, poly = K.poly, both = K.both;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const F = x => 600 - x;
+  const bx = (a, b, y0, y1, w, m, side) => box(F(Math.max(a, b)), F(Math.min(a, b)), y0, y1, w, m, side);
+  const cz = (a, b, yc, rR, rF, m, seg, side) => cylZ(F(Math.max(a, b)), F(Math.min(a, b)), yc, rR, rF, m, seg, side);
+  const cx = (x, yc, len, r, side, m, seg) => cylX(F(x), yc, len, r, side, m, seg);
+  const rd = (ax, ay, bx2, by, r, m, side) => rod(F(ax), ay, F(bx2), by, r, m, side);
+  const pl = (pts, depth, m, side, holes, bev) => poly(pts.map(p => [F(p[0]), p[1]]), depth, m, side, holes && holes.map(h => h.map(p => [F(p[0]), p[1]])), bev);
+
+  // Materiales: acero pavonado desgastado con arañazos, carcasa parkerizada, empuñadura negra
+  const scr = (g, sz) => {
+    for (let i = 0; i < 60; i++) {
+      g.strokeStyle = 'rgba(190,196,204,' + (0.05 + Math.random() * 0.10) + ')'; g.lineWidth = 0.6 + Math.random() * 0.8;
+      const x = Math.random() * sz, y = Math.random() * sz, l = 6 + Math.random() * 26;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (Math.random() - 0.5) * 3); g.stroke();
+    }
+  };
+  const bluedT = mat(noiseTex(128, '#2b2e33', 10, scr), 3, 1, { roughness: 0.46, metalness: 0.72 });
+  const lowerT = mat(noiseTex(128, '#24262a', 12, scr), 4, 4, { roughness: 0.6, metalness: 0.55 });
+  const blued = M(0x2a2d32, 0.48, 0.72), bluedD = M(0x1c1e22, 0.55, 0.65), steel = M(0x8b9097, 0.36, 0.88);
+  const plastic = M(0x141416, 0.58, 0.08), magM = M(0x23262a, 0.5, 0.7), magR = M(0x30343a, 0.5, 0.7);
+  const slot = M(0x040405, 0.92, 0), blk = M(0x101113, 0.7, 0.2);
+
+  /* ---------- Cañón, boca y punto de mira con capucha ---------- */
+  cz(82, 166, 177, 7.6, 7.6, blued, 20);                      // tubo del cañón
+  cz(50, 82, 177, 10.5, 10.5, bluedD, 26);                    // casquillo de la boca
+  cz(49.4, 50.4, 177, 5.2, 5.2, slot, 18);                    // ánima
+  cz(82, 90, 177, 12, 12, steel, 22);                         // anillo delantero
+  bx(52, 80, 165.5, 170, 0.018, bluedD);                      // base del punto de mira
+  both(s => bx(54, 77, 150, 168, 0.003, bluedD, s * 0.0078)); // orejas de la capucha
+  bx(61, 66, 144, 167, 0.0034, steel);                        // punto de mira
+  bx(78, 96, 186, 194, 0.012, steel);                         // taco de bayoneta bajo la boca
+
+  /* ---------- Receptor superior (tubo) con anillos y tapa trasera ---------- */
+  cz(166, 394, 176.5, 14.5, 14.5, bluedT, 36);
+  cz(160, 168, 176.5, 16.2, 16.2, steel, 30);                 // collar delantero
+  [197, 243].forEach(x => cz(x - 2, x + 2, 176.5, 15.1, 15.1, bluedD, 30));
+  cz(394, 414, 176.5, 16, 15, bluedT, 30);                    // tapa trasera
+  cz(412, 417, 176.5, 11, 13, bluedD, 24);
+  bx(326, 392, 175.5, 181.5, 0.0024, slot, 0.0228);           // ranura del cerrojo (lado derecho)
+  cx(334, 178.5, 0.018, 2.7, 0.0315, steel, 12);              // vástago de la palanca de cerrojo
+  {
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 14, 10), steel);
+    kn.position.set(0.0415, wy(178.5), wz(F(334))); put(kn);  // perilla
+  }
+
+  /* ---------- Carcasa inferior, caja del cargador y gatillo ---------- */
+  pl([[250, 188], [402, 188], [402, 212], [392, 218], [352, 218], [346, 213], [262, 214], [252, 208]], 0.034, lowerT, 0, null, 0.0014);
+  both(s => {
+    bx(264, 342, 196, 212, 0.0016, bluedD, s * 0.0172);       // panel estampado
+    [203, 207, 211].forEach(y => bx(268, 338, y, y + 1.4, 0.0018, slot, s * 0.0173));
+  });
+  bx(296, 348, 191, 199, 0.0022, slot, 0.0178);               // ventana de expulsión (derecha)
+  bx(204, 238, 186, 221, 0.036, lowerT);                      // caja del cargador
+  for (let i = 0; i < 4; i++) bx(202, 205, 191 + i * 7, 194.5 + i * 7, 0.032, bluedD);   // estrías frontales
+  bx(202, 240, 219, 224, 0.040, bluedD);                      // labio inferior
+  cx(228, 209, 0.007, 3.6, 0.0188, steel, 12);                // botón de liberación del cargador
+  pl([[346, 214], [392, 214], [392, 228], [383, 239], [356, 240], [347, 231]], 0.006, blued, 0,
+    [[[354, 216], [384, 216], [384, 227], [378, 234], [360, 235], [354, 228]]], 0.0006);       // guardamonte
+  bx(367, 371, 214, 229, 0.007, steel);                       // gatillo
+
+  /* ---------- Empuñadura con estrías ---------- */
+  pl([[384, 214], [431, 214], [438, 246], [435, 274], [421, 281], [408, 273], [399, 243], [387, 222]], 0.034, plastic, 0, null, 0.002);
+  {
+    const gl = y => y < 243 ? 387 + (y - 222) * 0.571 : 399 + (y - 243) * 0.3;
+    const gr = y => y < 246 ? 431 + (y - 214) * 0.22 : 438 - (y - 246) * 0.107;
+    for (let i = 0; i < 6; i++) { const y = 230 + i * 7.5; both(s => bx(gl(y) + 4, gr(y) - 4, y, y + 1.4, 0.0008, slot, s * 0.0172)); }
+  }
+  pl([[403, 273], [437, 271], [440, 283], [407, 286]], 0.036, bluedD, 0, null, 0.0012);       // contera
+
+  /* ---------- Bisagra y culata plegable de alambre (extendida) ---------- */
+  pl([[396, 190], [432, 197], [434, 222], [402, 222]], 0.036, lowerT, 0, null, 0.0014);
+  both(s => {
+    cx(416, 206, 0.006, 11.5, s * 0.0205, bluedD, 26);        // disco de la bisagra
+    cx(416, 206, 0.009, 4.6, s * 0.0222, steel, 14);          // pasador
+    rd(430, 206, 564, 235.5, 2.7, steel, s * 0.0185);         // varillas de la culata
+  });
+  cx(520, 225.8, 0.040, 2.1, 0, steel, 10);                   // travesaño
+  pl([[573, 211], [581, 213], [561, 281], [551, 278]], 0.050, bluedD, 0, null, 0.0014);       // plancha de hombro
+
+  /* ---------- Cargador de 30 (grupo propio para la recarga) ---------- */
+  const magG = new THREE.Group();
+  G.add(magG);
+  K.cur = magG;
+  pl([[208, 206], [232, 206], [232, 326], [208, 326]], 0.0225, magM, 0, null, 0.001);
+  both(s => [213, 227].forEach(x => bx(x, x + 1.6, 224, 318, 0.0012, magR, s * 0.0118)));    // nervaduras
+  bx(205.5, 234.5, 325, 333, 0.026, steel);                   // base del cargador
+  bx(204.5, 235.5, 331, 334.5, 0.028, bluedD);
+  K.cur = G;
+
+  /* ---------- Montura picatinny + reflex de 4 retículas (punto rojo) ---------- */
+  bx(268, 335, 165, 170, 0.016, blued);
+  bx(258, 345, 156, 166, 0.0235, blued);
+  for (let x = 262; x < 342; x += 7) bx(x, x + 3, 155.2, 157.4, 0.0240, slot);
+  both(s => cx(284, 161, 0.004, 2.6, s * 0.0128, steel, 10));
+  const rf = buildRedDot4(blk, bluedD, 0xff2a2a);
+  const rx = wz(F(300)), ry = wy(156);
+  rf.group.position.set(0, ry, rx);
+  G.add(rf.group);
+  const eye = V(0, ry + 0.0505, rx + 0.032);
+
+  /* ---------- Anclajes ---------- */
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, wy(177), wz(F(48))); G.add(muzzle);
+  const ejection = new THREE.Object3D(); ejection.position.set(0.03, wy(195), wz(F(320))); G.add(ejection);
+  const flash = makeFlash(muzzle);
+  G.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = 0.85; });
+  const grips = {
+    right: { p: V(0, wy(247), wz(F(418))), tilt: -0.25, scale: 1.0, s: 1 },
+    left: { p: V(0, wy(247), wz(F(221))), tilt: 0, scale: 1.08, s: -1 },
+    mag: { p: V(0, wy(268), wz(F(220))), tilt: 0, scale: 1.2, s: -1, drop: V(0, -0.30, 0) }
+  };
+  return { group: G, magG, muzzle, ejection, eye, flash, grips, optic: 'reddot', dot: rf.dot };
+}
+
+/* ============================================================
+   DEFINICIÓN DE ARMAS (aquí se añadirán las futuras)
+   optic: 'scope' = mira telescópica con zoom | 'reddot' = punto verde
+   ============================================================ */
+const WEAPONS = {
+  ebr: {
+    name: 'EBR MK14', build: buildEBR,
+    magSize: 20, reserve: 120,
+    rpm: 650, modes: ['semi', 'auto'], defaultMode: 'semi',
+    optic: 'scope', zoom: { min: 4, max: 16, start: 8 }, adsDist: 0.105,
+    hip: { x: 0, y: 0, z: 0 },
+    recoil: { pitch: 0.0035, kick: 0.0065, gun: 0.04 },
+    sound: { suppressed: true, power: 1.0 }
+  },
+  qbz: {
+    name: 'QBZ-95', build: buildQBZ,
+    magSize: 30, reserve: 180,
+    rpm: 700, modes: ['semi', 'auto'], defaultMode: 'auto',
+    optic: 'reddot', zoom: { min: 1.25, max: 1.25, start: 1.25 }, adsDist: 0.13,
+    hip: { x: -0.01, y: -0.04, z: 0 },
+    recoil: { pitch: 0.0024, kick: 0.0042, gun: 0.028 },
+    sound: { suppressed: false, power: 1.05 }
+  },
+  mutant: {
+    name: 'AK-74 MUTANT', build: buildMutant,
+    magSize: 30, reserve: 180,
+    rpm: 900, modes: ['burst'], defaultMode: 'burst', burst: 5, burstPause: 0.34,   // solo ráfagas de 5, sin automático
+    optic: 'iron', zoom: { min: 1.1, max: 1.1, start: 1.1 }, adsDist: 0.13,
+    hip: { x: 0, y: -0.03, z: 0 },
+    recoil: { pitch: 0.0028, kick: 0.0048, gun: 0.032 },
+    sound: { suppressed: false, power: 1.1 }
+  },
+  vss: {
+    name: 'VSS VINTOREZ', build: buildVSS,
+    magSize: 35, reserve: 175,
+    rpm: 800, modes: ['semi', 'auto'], defaultMode: 'semi',
+    optic: 'scope', reticle: 'ret2', zoom: { min: 4, max: 4, start: 4 }, adsDist: 0.105,
+    hip: { x: 0, y: -0.02, z: 0 },
+    recoil: { pitch: 0.0022, kick: 0.0038, gun: 0.026 },
+    sound: { suppressed: true, subsonic: true, power: 0.3 }       // casi inaudible: solo el golpe del mecanismo
+  },
+  saiga: {
+    name: 'SAIGA-12K', build: buildSaiga,
+    magSize: 5, reserve: 40,
+    rpm: 200, modes: ['semi'], defaultMode: 'semi',
+    pellets: 9, pelletSpread: 0.03, shell: 'shotgun',                // 9 perdigones por disparo
+    optic: 'iron', zoom: { min: 1.1, max: 1.1, start: 1.1 }, adsDist: 0.13,
+    hip: { x: 0, y: -0.03, z: 0 },
+    recoil: { pitch: 0.0085, kick: 0.013, gun: 0.07 },
+    sound: { suppressed: false, power: 1.5, heavy: true }
+  },
+  mossberg: {
+    name: 'MOSSBERG 500 ATI', build: buildMossberg,
+    magSize: 8, reserve: 48, reload: 'shell',                         // tubo de 8 cartuchos, recarga manual de uno en uno
+    rpm: 340, modes: ['semi'], defaultMode: 'semi',                   // un disparo por clic, rápido
+    pellets: 8, pelletSpread: 0.034, shell: 'shotgun',
+    optic: 'iron', zoom: { min: 1.1, max: 1.1, start: 1.1 }, adsDist: 0.12,
+    hip: { x: 0, y: -0.03, z: 0 },
+    recoil: { pitch: 0.0085, kick: 0.013, gun: 0.065 },
+    sound: { suppressed: false, power: 1.45, heavy: true }
+  },
+  mp40: {
+    name: 'MP40', build: buildMP40,
+    magSize: 30, reserve: 180,
+    rpm: 520, modes: ['auto'], defaultMode: 'auto',                  // solo automático
+    shell: 'pistol', dotColor: '255,40,40',                          // vaina 9x19 y punto rojo
+    optic: 'reddot', zoom: { min: 1.25, max: 1.25, start: 1.25 }, adsDist: 0.13,
+    hip: { x: -0.01, y: -0.03, z: 0.10 },
+    recoil: { pitch: 0.0017, kick: 0.0031, gun: 0.022 },
+    sound: { suppressed: false, power: 0.95, tone: 1.3, clatter: true }   // 9 mm seco + golpeteo del cerrojo abierto
+  }
+};
+
+/* ============================================================
+   ESTADO DEL JUGADOR CON ARMA, MANOS Y VIEWMODEL
+   ============================================================ */
+const W = {
+  id: null, def: null, mode: 'semi',
+  mag: 0, reserve: 0, cool: 0,
+  reloading: false, rt: 0, rtT: 2.3, ev: 0,
+  ads: 0, zoom: 8, raise: 1, burst: 0, pumpT: 0, shellN: 0,
+  flash: 0, bloom: 0,
+  shots: 0, score: 0, last: '—',
+  ammo: {}
+};
+for (const id in WEAPONS) {
+  const d = WEAPONS[id];
+  W.ammo[id] = { mag: d.magSize, reserve: d.reserve, mode: d.defaultMode, zoom: d.zoom.start };
+}
+let WM = null;                       // modelo del arma que se lleva en las manos
+const HELD = {}, DISPLAY = {};       // modelos en mano / modelos expuestos en la mesa
+const gunRoot = new THREE.Group();
+gunRoot.visible = false;
+viewScene.add(gunRoot);
+
+const HF = { R: null, L: null, M: null };
+const LOW = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), sc: 1, s: 1 };
+const HAND_R = makeHand(new THREE.Vector3(0.12, -0.34, 0.66));
+const HAND_L = makeHand(new THREE.Vector3(-0.24, -0.36, 0.60));
+const handsG = new THREE.Group();
+handsG.add(HAND_R.root, HAND_R.cuff, HAND_R.sleeve, HAND_L.root, HAND_L.cuff, HAND_L.sleeve);
+gunRoot.add(handsG);
+
+const rk = { pitch: 0, yaw: 0 };         // retroceso visual de la cámara
+const gk = { z: 0, rx: 0 };              // retroceso del arma
+const sway = { x: 0, y: 0 };
+const POSE = {
+  hip: { x: 0.17, y: -0.16, z: -0.52, rx: 0.02, ry: 0.11, rz: 0 },
+  sprint: { x: 0.06, y: -0.27, z: -0.40, rx: -0.50, ry: 0.85, rz: 0.30 }
+};
+let ADS_POS = new THREE.Vector3(0, -0.07, -0.14);
+
+function gripFrame(g) {
+  const ex = (g.axis === 'z' ? Math.PI / 2 : 0) + (g.tilt || 0);
+  return { pos: g.p.clone(), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(ex, 0, 0)), sc: g.scale || 1, s: g.s || 1 };
+}
+function setFrames(gr) {
+  HF.R = gripFrame(gr.right); HF.L = gripFrame(gr.left); HF.M = gripFrame(gr.mag);
+  LOW.pos.copy(HF.M.pos).add(gr.mag.drop); LOW.quat.copy(HF.M.quat); LOW.sc = HF.M.sc; LOW.s = HF.M.s;
+}
+function applyHands(Lp, Lq, Lsc, Ls, Rp, Rq, Rsc, Rs) {
+  placeHand(HAND_R, Rp || HF.R.pos, Rq || HF.R.quat, Rsc || HF.R.sc, Rs || HF.R.s);
+  placeHand(HAND_L, Lp, Lq, Lsc, Ls);
+}
+
+function initWeapon() {
+  for (const id in WEAPONS) {
+    try { HELD[id] = WEAPONS[id].build(); DISPLAY[id] = WEAPONS[id].build(); }
+    catch (e) { showError('Error al modelar ' + id + ': ' + e.message + '\n' + (e.stack || '')); delete WEAPONS[id]; }
+  }
+  viewScene.add(new THREE.AmbientLight(0xffffff, 0.45));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.0); dl.position.set(0.6, 1.5, 0.8); viewScene.add(dl);
+  const dl2 = new THREE.DirectionalLight(0x9fb4d0, 0.4); dl2.position.set(-1, 0.2, -0.3); viewScene.add(dl2);
+
+  // Entorno para reflejos del metal
+  try {
+    const ec = document.createElement('canvas'); ec.width = 512; ec.height = 256;
+    const eg = ec.getContext('2d');
+    const gr = eg.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#dfe7f0'); gr.addColorStop(0.5, '#8d939a'); gr.addColorStop(1, '#2b2c2e');
+    eg.fillStyle = gr; eg.fillRect(0, 0, 512, 256);
+    eg.fillStyle = '#ffffff';
+    [[40, 20, 90, 28], [200, 14, 120, 24], [360, 24, 100, 30]].forEach(r => eg.fillRect(r[0], r[1], r[2], r[3]));
+    const et = new THREE.CanvasTexture(ec); et.encoding = THREE.sRGBEncoding;
+    const es = new THREE.Scene();
+    es.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.MeshBasicMaterial({ map: et, side: THREE.BackSide })));
+    const pm = new THREE.PMREMGenerator(renderer);
+    const envTex = pm.fromScene(es, 0.03).texture;
+    viewScene.environment = envTex; scene.environment = envTex;
+    pm.dispose();
+  } catch (e) { /* sin entorno: el metal se ve más mate, pero funciona */ }
+}
+
+/* ============================================================
+   MESA DE ARMAS (detrás del campo de tiro) Y EQUIPAMIENTO
+   ============================================================ */
+const TABLE = { x: 0, z: 15.0, w: 9.4, d: 0.9, top: 0.92, slots: {} };
+
+function buildTable() {
+  const T = TABLE;
+  const wood = mat(TEX.wood, 3, 1), metal = mat(TEX.metal, 1, 1), foam = mat(TEX.rubber, 4, 1), panel = mat(TEX.panel, 1, 1);
+  addBox(T.x, T.top - 0.03, T.z, T.w, 0.06, T.d, wood, true);                          // tablero (sólido)
+  addBox(T.x, T.top + 0.006, T.z, T.w - 0.3, 0.012, T.d - 0.2, foam, false);           // espuma
+  [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(a =>
+    addBox(T.x + a[0] * (T.w / 2 - 0.08), (T.top - 0.06) / 2, T.z + a[1] * (T.d / 2 - 0.08), 0.07, T.top - 0.06, 0.07, metal, false));
+  addBox(T.x, 0.3, T.z, T.w - 0.2, 0.04, T.d - 0.2, wood, false);                      // repisa inferior
+  [-1.6, -1.2, 1.3, 1.7].forEach((x, i) => addBox(T.x + x, 0.38, T.z + (i % 2 ? 0.1 : -0.1), 0.3, 0.14, 0.18, panel, false));
+  addPlane(3.2, 0.6, new THREE.MeshBasicMaterial({ map: textTex('ARMERÍA', 768, 144, '#15181c', '#f0b429', 'bold 84px Arial') }),
+    T.x, 2.0, R.maxZ - 0.03, 0, Math.PI);
+
+  const place = (id, x) => {
+    if (!DISPLAY[id]) return;
+    const g = DISPLAY[id].group;
+    g.rotation.set(0, Math.PI / 2, 0);        // cañón hacia la izquierda, vista lateral derecha hacia el jugador
+    scene.add(g);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3());
+    g.position.set(T.x + x - c.x, T.top + 0.014 - b.min.y, T.z - c.z);
+    g.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(g).expandByScalar(0.06);
+    T.slots[id] = { id: id, group: g, box: box };
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.1),
+      new THREE.MeshBasicMaterial({ map: textTex(WEAPONS[id].name, 512, 80, '#15181c', '#f0b429', 'bold 46px Arial') }));
+    lab.rotation.set(-Math.PI / 2, 0, Math.PI);
+    lab.position.set(T.x + x, T.top + 0.014, T.z - 0.36);
+    scene.add(lab);
+  };
+  place('ebr', -3.9);
+  place('vss', -2.55);
+  place('saiga', -1.3);
+  place('mossberg', 0.05);
+  place('mutant', 1.45);
+  place('qbz', 2.8);
+  place('mp40', 4.1);
+}
+
+function equipWeapon(id) {
+  if (!HELD[id]) return;
+  if (W.id) stowWeapon();
+  const d = WEAPONS[id], A = W.ammo[id];
+  W.id = id; W.def = d; WM = HELD[id];
+  gunRoot.add(WM.group);
+  W.mag = A.mag; W.reserve = A.reserve; W.mode = A.mode; W.zoom = A.zoom;
+  W.reloading = false; W.ads = 0; W.raise = 0; W.cool = 0.5; W.flash = 0; W.burst = 0; W.pumpT = 0; if (WM.pump) WM.pump.position.z = 0;
+  WM.magG.position.set(0, 0, 0); WM.magG.visible = true;
+  ADS_POS = new THREE.Vector3(0, 0, -d.adsDist).sub(WM.eye);
+  setFrames(WM.grips);
+  applyHands(HF.L.pos, HF.L.quat, HF.L.sc, HF.L.s);
+  if (WM.dot) WM.dot.visible = true;
+  { const dc = d.dotColor || '61,255,92';
+    dotEl.style.background = 'rgb(' + dc + ')';
+    dotEl.style.boxShadow = '0 0 6px 2px rgba(' + dc + ',.9), 0 0 18px 6px rgba(' + dc + ',.35)'; }
+  if (DISPLAY[id]) DISPLAY[id].group.visible = false;
+  gunRoot.visible = true;
+  setReticle(d.reticle || 'ret1');
+  $('wname').textContent = d.name;
+  $('weapon').style.display = 'block';
+  Snd.click('bolt');
+  toast(d.name + ' EQUIPADA');
+}
+
+function stowWeapon() {
+  if (!W.id) return;
+  W.ammo[W.id] = { mag: W.mag, reserve: W.reserve, mode: W.mode, zoom: W.zoom };
+  gunRoot.remove(WM.group);
+  if (DISPLAY[W.id]) DISPLAY[W.id].group.visible = true;
+  W.id = null; W.def = null; WM = null; W.ads = 0; W.reloading = false; W.burst = 0;
+  gunRoot.visible = false;
+  $('weapon').style.display = 'none';
+  Snd.click('mode');
+}
+
+const promptEl = $('prompt');
+let promptKey = '';
+function lookedSlot() {
+  const o = camera.position, d = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const ray = new THREE.Ray(o, d), hit = new THREE.Vector3();
+  let best = null, bd = 3.4;
+  for (const id in TABLE.slots) {
+    if (id === W.id) continue;
+    const sl = TABLE.slots[id];
+    if (ray.intersectBox(sl.box, hit)) { const dd = hit.distanceTo(o); if (dd < bd) { bd = dd; best = sl; } }
+  }
+  return best;
+}
+function updateInteraction() {
+  const near = Math.hypot(Math.max(Math.abs(player.x - TABLE.x) - TABLE.w / 2, 0), Math.max(Math.abs(player.z - TABLE.z) - TABLE.d / 2, 0)) < 2.6;
+  let txt = '', act = null, key = false;
+  if (near) {
+    const sl = lookedSlot();
+    if (sl) {
+      txt = W.id ? 'Cambiar ' + W.def.name + ' por ' + WEAPONS[sl.id].name : 'Tomar ' + WEAPONS[sl.id].name;
+      act = () => equipWeapon(sl.id); key = true;
+    } else if (W.id) { txt = 'Dejar ' + W.def.name + ' en la mesa'; act = stowWeapon; key = true; }
+    else txt = 'Mira las armas de la mesa';
+  } else if (!W.id) txt = 'Sin armas: ve a la mesa de armas (zona trasera de la sala)';
+  if (input.use) { input.use = false; if (act) act(); }
+  const k = txt + (key ? '|k' : '');
+  if (k !== promptKey) {
+    promptKey = k;
+    promptEl.style.display = txt ? 'block' : 'none';
+    promptEl.innerHTML = (key ? '<kbd>F</kbd> ' : '') + txt;
+  }
+}
+
+/* ============================================================
+   MIRA TELESCÓPICA (superposición con retícula milimétrica)
+   ============================================================ */
+const scopeEl = $('scope');
+function layoutScope() {
+  const R2 = Math.min(window.innerWidth, window.innerHeight) * 0.47;
+  const Rv = R2 - 22;
+  scopeEl.style.setProperty('--R', R2 + 'px');
+  scopeEl.style.setProperty('--D', (Rv * 2) + 'px');
+}
+const RET = {};
+(function buildReticle() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = $('scopeSvg');
+  const g1 = document.createElementNS(NS, 'g'), g2 = document.createElementNS(NS, 'g');
+  svg.appendChild(g1); svg.appendChild(g2);
+  RET.ret1 = g1; RET.ret2 = g2;
+  let tgt = g1;
+  const add = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    tgt.appendChild(e); return e;
+  };
+  const ink = '#050505';
+  add('line', { x1: 0, y1: 500, x2: 1000, y2: 500, stroke: ink, 'stroke-width': 2.2 });
+  add('line', { x1: 500, y1: 0, x2: 500, y2: 1000, stroke: ink, 'stroke-width': 2.2 });
+  const step = 46;
+  for (let i = 1; i <= 9; i++) {
+    const x = 500 + i * step, y = 500 + i * step;
+    add('line', { x1: x, y1: 500, x2: x, y2: 480, stroke: ink, 'stroke-width': 2.4 });
+    add('line', { x1: x - step / 2, y1: 500, x2: x - step / 2, y2: 490, stroke: ink, 'stroke-width': 1.6 });
+    add('text', { x: x + 2, y: 474, 'font-size': 20, 'font-family': 'Comic Sans MS, Segoe Print, cursive', fill: ink, 'text-anchor': 'middle' }, String(i));
+    add('line', { x1: 500, y1: y, x2: 480, y2: y, stroke: ink, 'stroke-width': 2.4 });
+    add('line', { x1: 500, y1: y - step / 2, x2: 490, y2: y - step / 2, stroke: ink, 'stroke-width': 1.6 });
+    add('text', { x: 468, y: y + 7, 'font-size': 20, 'font-family': 'Comic Sans MS, Segoe Print, cursive', fill: ink, 'text-anchor': 'middle' }, String(i));
+  }
+  add('circle', { cx: 500, cy: 500, r: 2.2, fill: ink });
+
+  /* Retícula 2: postes gruesos, arco de ángulos y escalera de distancias (mira 4x del VSS) */
+  tgt = g2;
+  const F = 'Arial, Helvetica, sans-serif';
+  add('polygon', { points: '0,494 340,499 340,501 0,506', fill: ink });
+  add('polygon', { points: '1000,494 660,499 660,501 1000,506', fill: ink });
+  add('polygon', { points: '494,0 499,420 501,420 506,0', fill: ink });
+  add('line', { x1: 340, y1: 500, x2: 660, y2: 500, stroke: ink, 'stroke-width': 1.3 });
+  add('line', { x1: 500, y1: 420, x2: 500, y2: 960, stroke: ink, 'stroke-width': 1.3 });
+  add('path', { d: 'M 362 500 A 138 138 0 0 1 638 500', fill: 'none', stroke: ink, 'stroke-width': 1.5 });
+  for (let a = -90; a <= 90; a += 5) {
+    const r = a * Math.PI / 180, maj = Math.abs(a) % 15 === 0, l = maj ? 15 : 8;
+    add('line', { x1: 500 + 138 * Math.sin(r), y1: 500 - 138 * Math.cos(r), x2: 500 + (138 - l) * Math.sin(r), y2: 500 - (138 - l) * Math.cos(r), stroke: ink, 'stroke-width': maj ? 1.8 : 1.2 });
+    if (maj && Math.abs(a) >= 15 && Math.abs(a) < 90)
+      add('text', { x: 500 + 160 * Math.sin(r), y: 500 - 160 * Math.cos(r) + 5, 'font-size': 17, 'font-family': F, fill: ink, 'text-anchor': 'middle' }, String(Math.abs(a)));
+  }
+  [480, 520].forEach(x => add('line', { x1: x, y1: 500, x2: x, y2: 372, stroke: ink, 'stroke-width': 1.8, 'stroke-dasharray': '9 7' }));
+  for (let k = 1; k <= 6; k++) {
+    const y = 500 + 44 * k;
+    add('line', { x1: 488, y1: y, x2: 512, y2: y, stroke: ink, 'stroke-width': 1.6 });
+    add('line', { x1: 492, y1: y - 22, x2: 508, y2: y - 22, stroke: ink, 'stroke-width': 1.2 });
+    add('text', { x: 524, y: y + 6, 'font-size': 17, 'font-family': F, fill: ink }, String(k * 4));
+  }
+  add('line', { x1: 460, y1: 632, x2: 540, y2: 632, stroke: ink, 'stroke-width': 2.4 });
+  add('circle', { cx: 500, cy: 500, r: 1.8, fill: ink });
+  g2.style.display = 'none';
+})();
+function setReticle(n) {
+  RET.ret1.style.display = n === 'ret2' ? 'none' : '';
+  RET.ret2.style.display = n === 'ret2' ? '' : 'none';
+}
+layoutScope();
+
+/* ============================================================
+   DISPAROS: impactos, puntaje, casquillos
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const holes = []; let holeIdx = 0; const MAXHOLES = 160;
+const holeMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.35, 'rgba(15,12,10,.95)');
+  gr.addColorStop(0.6, 'rgba(40,35,30,.5)'); gr.addColorStop(1, 'rgba(40,35,30,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+})();
+const holeGeo = new THREE.PlaneGeometry(1, 1);
+
+function addHole(point, normal, size) {
+  let m;
+  if (holes.length < MAXHOLES) { m = new THREE.Mesh(holeGeo, holeMat); scene.add(m); holes.push(m); }
+  else { m = holes[holeIdx]; holeIdx = (holeIdx + 1) % MAXHOLES; }
+  m.scale.set(size, size, 1);
+  m.position.copy(point).addScaledVector(normal, 0.004);
+  m.lookAt(point.clone().add(normal));
+  m.rotateZ(Math.random() * 6.28);
+}
+
+function scorePaper(h) {
+  const dx = h.uv.x * 256 - 128, dy = (1 - h.uv.y) * 384 - 190;
+  const d = Math.hypot(dx, dy);
+  const radii = [13, 32, 52, 72, 92, 112], pts = [10, 9, 8, 7, 6, 5];
+  for (let i = 0; i < radii.length; i++) if (d <= radii[i]) return pts[i];
+  return 0;
+}
+
+function currentSpread(hv) {
+  const adsE = ss(0, 1, W.ads);
+  let s = lerp(0.018, 0.0003, adsE) * (1 + hv / CFG.walk * 0.6);
+  if (player.crouching) s *= 0.7;
+  if (!player.onGround) s *= 2.5;
+  return s + W.bloom;
+}
+
+function fireBullet(hv, extra) {
+  camera.updateMatrixWorld(true);
+  const origin = camera.getWorldPosition(new THREE.Vector3());
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const sp = currentSpread(hv) + (extra || 0);
+  if (sp > 0) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * sp;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+  }
+  raycaster.set(origin, dir);
+  raycaster.far = 120;
+  const hits = raycaster.intersectObjects(hittable, false);
+  if (!hits.length) return;
+  const h = hits[0];
+  const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+  if (h.object.userData.target && h.uv) {
+    addHole(h.point, n, 0.03);
+    const sc = scorePaper(h);
+    W.score += sc; W.last = sc > 0 ? String(sc) : 'fuera';
+  } else {
+    addHole(h.point, n, 0.07);
+  }
+}
+
+const shells = [];
+const shellGeo = new THREE.CylinderGeometry(0.0055, 0.0062, 0.051, 10);
+const shellGeo12 = new THREE.CylinderGeometry(0.0095, 0.0095, 0.07, 12);
+const shellGeo9 = new THREE.CylinderGeometry(0.0047, 0.0050, 0.019, 10);
+const shellMat12 = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6, metalness: 0.1 });
+const shellMat = new THREE.MeshStandardMaterial({ color: 0xc9a43a, metalness: 0.9, roughness: 0.3 });
+function ejectShell(hv) {
+  gunRoot.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  WM.ejection.getWorldPosition(v);          // el espacio de la escena del arma = espacio local de la cámara
+  const wp = camera.localToWorld(v);
+  const big = W.def.shell === 'shotgun', small = W.def.shell === 'pistol';
+  const m = new THREE.Mesh(big ? shellGeo12 : small ? shellGeo9 : shellGeo, big ? shellMat12 : shellMat);
+  m.position.copy(wp);
+  m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+  scene.add(m);
+  const vel = new THREE.Vector3(1.6 + Math.random() * 0.9, 1.4 + Math.random() * 0.9, 0.3 + Math.random() * 0.5).applyQuaternion(camera.quaternion);
+  vel.x += player.vx; vel.z += player.vz;
+  shells.push({ mesh: m, v: vel, av: new THREE.Vector3(Math.random() * 20 - 10, Math.random() * 20 - 10, Math.random() * 20 - 10), life: 7 });
+  if (shells.length > 40) { const o = shells.shift(); scene.remove(o.mesh); }
+}
+function updateShells(dt) {
+  for (let i = shells.length - 1; i >= 0; i--) {
+    const s = shells[i];
+    s.life -= dt;
+    if (s.life <= 0) { scene.remove(s.mesh); shells.splice(i, 1); continue; }
+    const p = s.mesh.position;
+    s.v.y -= 9.8 * dt;
+    p.addScaledVector(s.v, dt);
+    s.mesh.rotation.x += s.av.x * dt; s.mesh.rotation.y += s.av.y * dt; s.mesh.rotation.z += s.av.z * dt;
+    if (p.y < 0.01 && s.v.y < 0) {
+      p.y = 0.01;
+      if (Math.abs(s.v.y) > 0.5) Snd.click('tink');
+      s.v.y *= -0.35; s.v.x *= 0.55; s.v.z *= 0.55; s.av.multiplyScalar(0.5);
+    }
+    p.x = clamp(p.x, R.minX + 0.05, R.maxX - 0.05);
+    p.z = clamp(p.z, R.minZ + 0.05, R.maxZ - 0.05);
+  }
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.style.opacity = '1';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { t.style.opacity = '0'; }, 1100);
+}
+
+function startReload() {
+  if (!W.id || W.reloading || W.mag >= W.def.magSize || W.reserve <= 0) return;
+  W.reloading = true; W.rt = 0; W.ev = 0;
+  W.rtT = W.mag > 0 ? 2.3 : 2.9;
+  if (W.def.reload === 'shell') { W.shellN = Math.min(W.def.magSize - W.mag, W.reserve); W.rtT = 0.35 + 0.55 * W.shellN + 0.35; }
+}
+
+const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion(), _sp = new THREE.Vector3(), _sq = new THREE.Quaternion();
+// Recarga cartucho por cartucho: la mano derecha va al puerto de carga una vez por cartucho
+function updateShellReload(dt) {
+  WM.magG.visible = true;
+  const pz = WM.pump ? WM.pump.position.z : 0;
+  _rp.copy(HF.L.pos); _rp.z += pz; _rq.copy(HF.L.quat);
+  _sp.copy(HF.R.pos); _sq.copy(HF.R.quat);
+  let rsc = HF.R.sc, rs = HF.R.s, rp = 0;
+  if (W.reloading) {
+    W.rt += dt;
+    const t = W.rt, T = W.rtT, t0 = 0.35, step = 0.55, M = HF.M;
+    const k = (t - t0) / step;
+    if (k > 0 && k < W.shellN) {
+      const e = Math.sin(Math.PI * (k - Math.floor(k)));
+      _sp.lerpVectors(HF.R.pos, M.pos, e); _sq.copy(HF.R.quat).slerp(M.quat, e);
+      rsc = lerp(HF.R.sc, M.sc, e); rs = e > 0.5 ? M.s : HF.R.s;
+    }
+    const loaded = clamp(Math.floor(k + 0.5), 0, W.shellN);
+    while (W.ev < loaded) {
+      W.ev++;
+      if (W.mag < W.def.magSize && W.reserve > 0) { W.mag++; W.reserve--; }
+      Snd.click('magin');
+    }
+    if (t >= T) W.reloading = false;
+    rp = ss(0, 0.25, t) * (1 - ss(T - 0.3, T, t));
+  }
+  applyHands(_rp, _rq, HF.L.sc, HF.L.s, _sp, _sq, rsc, rs);
+  return rp;
+}
+
+function updateReload(dt) {
+  if (W.def.reload === 'shell') return updateShellReload(dt);
+  const mg = WM.magG;
+  mg.position.set(0, 0, 0); mg.visible = true;
+  _rp.copy(HF.L.pos); _rq.copy(HF.L.quat);
+  let sc = HF.L.sc, fs = HF.L.s, rp = 0;
+  if (W.reloading) {
+    W.rt += dt;
+    const t = W.rt, T = W.rtT, M = HF.M;
+    const ez = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+    const mix = (A, B, u) => { const k = ez(u); _rp.lerpVectors(A.pos, B.pos, k); _rq.copy(A.quat).slerp(B.quat, k); sc = lerp(A.sc, B.sc, k); };
+    if (t < 0.40) { mix(HF.L, M, t / 0.40); fs = t > 0.12 ? M.s : HF.L.s; }                           // la mano va al cargador
+    else if (t < 0.55) { mix(M, M, 1); fs = M.s; }                                                    // agarra
+    else if (t < 0.95) { mix(M, LOW, (t - 0.55) / 0.40); fs = M.s; mg.position.subVectors(_rp, M.pos); }  // lo extrae
+    else if (t < 1.15) { mix(LOW, LOW, 1); fs = M.s; mg.visible = false; }                            // lo guarda
+    else if (t < 1.60) { mix(LOW, M, (t - 1.15) / 0.45); fs = M.s; mg.position.subVectors(_rp, M.pos); } // trae uno nuevo
+    else if (t < 1.72) { mix(M, M, 1); fs = M.s; }                                                    // lo inserta
+    else if (t < 2.20) { mix(M, HF.L, (t - 1.72) / 0.48); fs = t > 1.95 ? HF.L.s : M.s; }             // vuelve al guardamanos
+    if (W.ev < 1 && t > 0.50) { W.ev = 1; Snd.click('magout'); }
+    if (W.ev < 2 && t > 1.66) { W.ev = 2; Snd.click('magin'); }
+    if (W.ev < 3 && T > 2.5 && t > 2.5) { W.ev = 3; Snd.click('bolt'); gk.z += 0.03; }
+    if (t >= T) {
+      const take = Math.min(W.def.magSize - W.mag, W.reserve);
+      W.mag += take; W.reserve -= take; W.reloading = false;
+      mg.position.set(0, 0, 0); mg.visible = true;
+    }
+    rp = ss(0, 0.3, t) * (1 - ss(T - 0.35, T, t));
+  }
+  applyHands(_rp, _rq, sc, fs);
+  return rp;
+}
+
+function shoot(hv) {
+  W.mag--; W.shots++; W.pumpT = 1;
+  Snd.shot(W.def.sound);
+  const adsE = ss(0, 1, W.ads);
+  const rc = W.def.recoil, sc = 1 - 0.45 * adsE;
+  rk.pitch += rc.kick * sc; rk.yaw += (Math.random() - 0.5) * 0.004 * sc;
+  player.pitch += rc.pitch * sc; player.yaw += (Math.random() - 0.5) * 0.0016 * sc;
+  gk.z += rc.gun * (1 - 0.6 * adsE); gk.rx += 0.05 * (1 - 0.6 * adsE);
+  W.bloom = Math.min(W.bloom + 0.0012, 0.01);
+  W.flash = 0.05;
+  const np = W.def.pellets || 1;
+  for (let i = 0; i < np; i++) fireBullet(hv, np > 1 ? W.def.pelletSpread : 0);
+  ejectShell(hv);
+  // luz del fogonazo en el mundo
+  camera.updateMatrixWorld(true);
+  const fw = new THREE.Vector3(0, -0.12, -1.0).applyQuaternion(camera.quaternion);
+  flashLight.position.copy(camera.position).add(fw);
+  flashLight.intensity = W.def.sound.suppressed ? 0.35 : 1.4;
+}
+
+/* ============================================================
+   ACTUALIZACIÓN
+   ============================================================ */
+const hSpeed = $('hSpeed'), hState = $('hState'), leanDot = $('leandot');
+const dotEl = $('dot');
+const hud = {
+  mag: $('hMag'), res: $('hRes'), mode: $('hMode'), score: $('hScore'), shots: $('hShots'), last: $('hLast'),
+  cross: $('crosshair'), zoom: $('zoomLabel')
+};
+
+function update(dt) {
+  const p = player;
+  const t = performance.now() / 1000;
+  const armed = !!W.id;
+
+  // ---- Consumo de eventos de entrada ----
+  if (input.toggleMode) {
+    input.toggleMode = false;
+    if (armed) {
+      const ms = W.def.modes;
+      if (ms.length < 2) { toast(W.def.burst ? 'SOLO RÁFAGAS DE ' + W.def.burst : ms[0] === 'auto' ? 'SOLO AUTOMÁTICO' : 'SOLO SEMIAUTOMÁTICO'); Snd.click('dry'); }
+      else {
+        W.mode = ms[(ms.indexOf(W.mode) + 1) % ms.length];
+        Snd.click('mode');
+        toast(W.mode === 'auto' ? 'MODO: AUTOMÁTICO' : 'MODO: SEMIAUTOMÁTICO');
+      }
+    }
+  }
+  if (input.reload) { input.reload = false; if (armed) startReload(); }
+  if (input.clear) {
+    input.clear = false;
+    holes.forEach(h => scene.remove(h)); holes.length = 0; holeIdx = 0;
+    W.score = 0; W.shots = 0; W.last = '—';
+    toast('IMPACTOS LIMPIADOS');
+  }
+  // Mirada (la sensibilidad baja con el zoom)
+  const senK = clamp(camera.fov / CFG.fovBase, 0.04, 1);
+  p.yaw -= input.lookDX * CFG.sens * senK;
+  p.pitch -= input.lookDY * CFG.sens * senK;
+  const lim = Math.PI / 2 - 0.02;
+  p.pitch = clamp(p.pitch, -lim, lim);
+  const ldx = input.lookDX, ldy = input.lookDY;
+  input.lookDX = 0; input.lookDY = 0;
+
+  // ---- Apuntar ----
+  const canAds = armed && W.raise > 0.85 && !W.reloading;
+  W.ads = approach(W.ads, (mouse.right && canAds) ? 1 : 0, dt / 0.26);
+  const adsE = ss(0, 1, W.ads);
+  if (input.wheel !== 0) {
+    if (armed && W.ads > 0.6 && W.def.zoom.max > W.def.zoom.min) {
+      const z = W.def.zoom;
+      W.zoom = clamp(Math.round(W.zoom - input.wheel), z.min, z.max);
+      toast('ZOOM ' + W.zoom + 'x');
+    }
+    input.wheel = 0;
+  }
+
+  // ---- Entradas de movimiento ----
+  const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const str = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const leanIn = (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0);
+
+  p.crouching = !!keys.KeyC;
+  p.sprinting = !!(keys.ShiftLeft || keys.ShiftRight) && fwd > 0 && !p.crouching && leanIn === 0 && W.ads < 0.2 && !mouse.right;
+
+  const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+  const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+  let wx = fx * fwd + rx * str;
+  let wz = fz * fwd + rz * str;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 0) { wx /= wl; wz /= wl; }
+
+  let speed = p.crouching ? CFG.crouch : (p.sprinting ? CFG.sprint : CFG.walk);
+  if (fwd < 0) speed *= CFG.backMul;
+  if (leanIn !== 0) speed *= 0.75;
+  speed *= 1 - 0.55 * adsE;
+
+  const k = 1 - Math.exp(-(p.onGround ? 11 : 2.5) * dt);
+  p.vx += (wx * speed - p.vx) * k;
+  p.vz += (wz * speed - p.vz) * k;
+
+  if (keys.Space && p.onGround && !p.crouching) { p.vy = CFG.jump; p.onGround = false; }
+  p.vy -= CFG.gravity * dt;
+  p.y += p.vy * dt;
+  if (p.y <= 0) { p.y = 0; p.vy = 0; p.onGround = true; }
+
+  const steps = 3;
+  for (let i = 0; i < steps; i++) {
+    p.x += p.vx * dt / steps;
+    p.z += p.vz * dt / steps;
+    pushOut(p);
+  }
+
+  const eyeTarget = p.crouching ? CFG.eyeCrouch : CFG.eyeStand;
+  p.eye += (eyeTarget - p.eye) * (1 - Math.exp(-12 * dt));
+
+  // ---- Inclinación lateral ----
+  let allowed = 0;
+  if (leanIn !== 0) {
+    for (let i = 1; i <= 10; i++) {
+      const o = CFG.leanMax * i / 10;
+      if (eyeBlocked(p.x + rx * leanIn * o, p.z + rz * leanIn * o, p.y + p.eye)) break;
+      allowed = i / 10;
+    }
+  }
+  p.lean += (leanIn * allowed - p.lean) * (1 - Math.exp(-10 * dt));
+
+  // ---- Balanceo ----
+  const hv = Math.hypot(p.vx, p.vz);
+  const ampTarget = p.onGround ? Math.min(hv / CFG.sprint, 1) : 0;
+  p.bobAmp += (ampTarget - p.bobAmp) * (1 - Math.exp(-8 * dt));
+  p.bobT += hv * dt * 1.9;
+  const bobK = 1 - adsE * 0.85;
+  const bobY = Math.sin(p.bobT * 2) * 0.035 * p.bobAmp * bobK;
+  const bobX = Math.cos(p.bobT) * 0.025 * p.bobAmp * bobK;
+
+  // ---- Arma: disparo, cadencia, recarga, manos ----
+  const sprintTarget = (p.sprinting && hv > CFG.walk * 0.9) ? 1 : 0;
+  p.sprintF += (sprintTarget - p.sprintF) * (1 - Math.exp(-9 * dt));
+  let rp = 0;
+  if (armed) {
+    W.raise = approach(W.raise, 1, dt / 0.6);
+    W.cool -= dt;
+    W.bloom = Math.max(0, W.bloom - dt * 0.012);
+    const interval = 60 / W.def.rpm;
+    let trigger = false;
+    if (W.mode === 'auto') trigger = mouse.left;
+    else if (input.firePressed) {
+      if (performance.now() <= input.pressDeadline) trigger = true;
+      else input.firePressed = false;
+    }
+    if (trigger && W.reloading && W.def.reload === 'shell' && W.mag > 0) W.reloading = false;   // disparar interrumpe la recarga manual
+    if (W.burst > 0) {                       // continúa la ráfaga ya iniciada
+      if (W.reloading || W.mag <= 0) W.burst = 0;
+      else if (W.cool <= 0) {
+        shoot(hv); W.burst--;
+        W.cool = W.burst > 0 ? interval : (W.def.burstPause || 0.3);
+      }
+    } else if (trigger && W.cool <= 0 && !W.reloading && p.sprintF < 0.5 && W.raise > 0.8) {
+      if (W.mag > 0) {
+        shoot(hv);
+        W.cool = interval;
+        if (W.mode === 'burst') W.burst = W.def.burst - 1;
+        if (W.mode !== 'auto') input.firePressed = false;
+      } else {
+        Snd.click('dry');
+        W.cool = 0.3; input.firePressed = false;
+        if (W.reserve > 0) startReload();
+      }
+    }
+    if (!mouse.left && W.mode !== 'auto' && performance.now() > input.pressDeadline) input.firePressed = false;
+    if (WM.pump) {                           // bombeo rápido tras cada disparo
+      W.pumpT = Math.max(0, W.pumpT - dt / 0.16);
+      WM.pump.position.z = W.pumpT > 0 ? 0.075 * Math.sin(Math.PI * (1 - W.pumpT)) : 0;
+    }
+    rp = updateReload(dt);
+  } else input.firePressed = false;
+  updateShells(dt);
+
+  // retrocesos que se recuperan
+  const kd = 1 - Math.exp(-9 * dt);
+  rk.pitch -= rk.pitch * kd; rk.yaw -= rk.yaw * kd;
+  const gd = 1 - Math.exp(-11 * dt);
+  gk.z -= gk.z * gd; gk.rx -= gk.rx * gd;
+
+  // ---- Posición del arma en pantalla ----
+  sway.x += (clamp(-ldx * 0.0007, -0.05, 0.05) - sway.x) * (1 - Math.exp(-12 * dt));
+  sway.y += (clamp(ldy * 0.0007, -0.05, 0.05) - sway.y) * (1 - Math.exp(-12 * dt));
+  if (armed) {
+    const H = POSE.hip, SP = POSE.sprint, hp = W.def.hip;
+    const sf = p.sprintF * (1 - adsE), re = 1 - ss(0, 1, W.raise);
+    let gx = lerp(lerp(H.x + hp.x, SP.x, sf), ADS_POS.x, adsE);
+    let gy = lerp(lerp(H.y + hp.y, SP.y, sf), ADS_POS.y, adsE);
+    let gz = lerp(lerp(H.z + hp.z, SP.z, sf), ADS_POS.z, adsE);
+    let grx = lerp(lerp(H.rx, SP.rx, sf), 0, adsE);
+    let gry = lerp(lerp(H.ry, SP.ry, sf), 0, adsE);
+    let grz = lerp(lerp(H.rz, SP.rz, sf), 0, adsE);
+    gx += sway.x * (1 - adsE * 0.7) + bobX * 0.5 - rp * 0.03;
+    gy += sway.y * (1 - adsE * 0.7) + bobY * 0.6 - rp * 0.06 - re * 0.38;
+    gz += gk.z;
+    grx += gk.rx + rp * 0.35 + sway.y * 1.2 + re * 0.9;
+    gry += sway.x * 1.4 + rp * 0.35;
+    grz += -rp * 0.45;
+    gunRoot.position.set(gx, gy, gz);
+    gunRoot.rotation.set(grx, gry, grz, 'YXZ');
+    gunRoot.visible = W.def.optic !== 'scope' || adsE < 0.93;
+
+    if (W.flash > 0) {
+      W.flash -= dt;
+      WM.flash.visible = W.flash > 0;
+      if (WM.flash.visible) {
+        const fs2 = (W.def.sound.suppressed ? 0.11 : 0.2) * (0.8 + Math.random() * 0.5);
+        WM.flash.scale.set(fs2, fs2, fs2); WM.flash.rotation.z = Math.random() * 6;
+      }
+    } else WM.flash.visible = false;
+  }
+  flashLight.intensity = Math.max(0, flashLight.intensity - dt * 22);
+
+  // ---- Cámara ----
+  const off = p.lean * CFG.leanMax;
+  camera.position.set(
+    p.x + rx * (off + bobX),
+    p.y + p.eye + bobY - Math.abs(p.lean) * 0.07,
+    p.z + rz * (off + bobX)
+  );
+  const steady = (keys.ShiftLeft || keys.ShiftRight) ? 0.25 : 1;   // Shift = contener la respiración
+  const sw = adsE * steady * 0.0018;
+  const swYaw = (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 2.9)) * sw;
+  const swPitch = (Math.cos(t * 1.1) + 0.5 * Math.sin(t * 2.3)) * sw;
+  camera.rotation.set(p.pitch + rk.pitch + swPitch, p.yaw + rk.yaw + swYaw, -p.lean * CFG.leanRoll);
+
+  // FOV: sprint y zoom de la mira
+  const fovT = p.sprinting && hv > CFG.walk ? CFG.fovSprint : CFG.fovBase;
+  p.fovBase += (fovT - p.fovBase) * (1 - Math.exp(-8 * dt));
+  const zoomEff = 1 + (W.zoom - 1) * ss(0.5, 1, W.ads);
+  camera.fov = 2 * Math.atan(Math.tan(p.fovBase * Math.PI / 360) / zoomEff) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
+
+  // ---- Superposiciones de mira ----
+  const scopeOn = armed && W.def.optic === 'scope' && W.ads > 0.55;
+  const dotOn = armed && W.def.optic === 'reddot' && W.ads > 0.6;
+  scopeEl.style.display = scopeOn ? 'block' : 'none';
+  if (scopeOn) scopeEl.style.opacity = String(ss(0.72, 0.95, W.ads));
+  dotEl.style.display = dotOn ? 'block' : 'none';
+  if (dotOn) dotEl.style.opacity = String(ss(0.7, 0.95, W.ads));
+  if (WM && WM.dot) WM.dot.visible = !dotOn;
+  hud.cross.style.opacity = armed ? String(1 - ss(0.05, 0.35, W.ads)) : '0.55';
+  hud.zoom.textContent = W.zoom + 'x';
+  hud.zoom.style.opacity = (armed && W.def.optic === 'scope' && W.ads > 0.9) ? '1' : '0';
+
+  // ---- HUD ----
+  hSpeed.textContent = hv.toFixed(1);
+  hState.textContent = !p.onGround ? 'En el aire' : p.crouching ? 'Agachado' : (p.sprinting && hv > CFG.walk) ? 'Sprint' : hv > 0.3 ? 'Caminando' : 'Parado';
+  leanDot.style.left = (50 + p.lean * 100) + '%';
+  if (armed) {
+    hud.mag.textContent = (W.reloading && W.def.reload !== 'shell') ? '--' : W.mag;
+    hud.res.textContent = W.reserve;
+    hud.mode.textContent = W.mode === 'auto' ? 'AUTO' : W.mode === 'burst' ? 'RÁFAGA x' + W.def.burst : 'SEMI';
+  }
+  hud.score.textContent = W.score;
+  hud.shots.textContent = W.shots;
+  hud.last.textContent = W.last;
+
+  updateInteraction();
+}
+
+window.onPause = () => { scopeEl.style.display = 'none'; dotEl.style.display = 'none'; };
+
+/* ============================================================
+   BUCLE PRINCIPAL
+   ============================================================ */
+let last = performance.now();
+let updateFailed = false;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.033);
+  last = now;
+  if (playing() && !updateFailed) {
+    try { update(dt); }
+    catch (e) { updateFailed = true; showError('Error en update: ' + e.message + '\n' + (e.stack || '')); }
+  }
+  renderer.clear();
+  renderer.render(scene, camera);
+  if (gunRoot.visible) { renderer.clearDepth(); renderer.render(viewScene, viewCam); }
+}
+
+try {
+  resize();
+  buildRoom();
+  initWeapon();
+  buildTable();
+  player.x = 0; player.z = 11.2; player.yaw = Math.PI;      // empieza mirando hacia la mesa de armas
+  camera.position.set(player.x, player.eye, player.z);
+  camera.rotation.set(0, player.yaw, 0);
+  requestAnimationFrame(loop);
+} catch (e) {
+  showError('Error al construir el mundo: ' + e.message + '\n' + (e.stack || ''));
+}
+</script>
+</body>
+</html>
